@@ -1,0 +1,337 @@
+!=============================================================!
+!           M O L E C U L A R      O R B I T A L S            !
+! This module handles the reading and processing of molecular !
+! orbital data written in a Gaussian-type orbitals basis set  !
+! (GTOs) either in Cartesian or spherical Gaussians.          !
+! At present, the data can be written either in a MOLDEN      !
+! or GAMESS format.                                           !
+!-------------------------------------------------------------!
+! Author: Visagan Ravindran                                   !
+!=============================================================!
+module mo
+  use common, only: dp, abort
+  implicit none
+
+  type mo_data
+     ! Atomic Data
+     integer                       :: natoms        ! number of atoms
+     character(len=2), allocatable :: species(:)    ! species for each atom
+     real(kind=dp),    allocatable :: atom_mass(:)  ! atomic mass
+     real(kind=dp),    allocatable :: cart_pos(:,:) ! Cartesian positions (AU)
+     ! GTO Data
+     logical                       :: is_sph        ! Using spherical Gaussians
+     integer                       :: nmax          ! Max number of shells across atoms
+     integer                       :: ntotal        ! Total number of basis fuctions (overlap dimension)
+     integer,          allocatable :: nshell(:,:)   ! Number of each shell for each atom
+     real(dp),         allocatable :: exp(:,:,:)    ! exponents alpha in exp(-alpha r^2) (function, shell, species)
+     real(dp),         allocatable :: weight(:,:,:) ! contraction weights (function, shell, species)
+     ! Molecular Orbitals (MO)
+     integer                       :: num_mo         ! number of molecular orbitals
+     real(dp),         allocatable :: occ(:)         ! occupancy of molecular orbitals
+     real(dp),         allocatable :: eng(:)         ! energy of molecular orbitals
+     real(dp),         allocatable :: coeffs(:,:)    ! molecular orbitals (basis, orbital)
+  end type mo_data
+
+  ! Supported angular momentum channels
+  character(4), parameter :: support_l='spdf'
+  integer                 :: maxshell=len(support_l)
+  character(2), parameter :: sph_labels(3)=['5D','7F','9G']
+  character(3), parameter :: cart_labels(2)=['10F','15G']
+contains
+
+  subroutine mo_molden_read(filename, data)
+    !============================================================!
+    ! This routine reads the data from a molden file, in         !
+    ! particular the GTO basis set and the molecular orbitals    !
+    ! represented in that basis.                                 !
+    !                                                            !
+    ! The ordering of the molecular orbitals is given by the     !
+    ! hierachy [atom],[shell],[subshell]                         !
+    ! In other words, if atom 1 has 2 p subshells,               !
+    ! the px, py, pz orbitals will be given for the first,       !
+    ! followed by the px, py, pz for the second.                 !
+    ! More information can be found at:                          !
+    ! https://www.theochem.ru.nl/molden/molden_format.html       !
+    !------------------------------------------------------------!
+    ! Arguments                                                  !
+    ! filename(in) :: the file to read the molden from           !
+    ! data(out)    :: the molden data                            !
+    !============================================================!
+    use, intrinsic :: iso_fortran_env, only : iostat_end
+
+    use common, only: get_fileunit, lowercase, uppercase
+    implicit none
+
+    character(len=*), intent(in)  :: filename
+    type(mo_data),    intent(out) :: data
+
+    character(len=100) :: line,line2
+    character(len=100), allocatable :: header(:)
+
+    character(len=2) :: sp
+
+    integer :: lineno,lineno2,indx(1),start,end
+    integer :: unit,i,l,ierr,iatom,mul
+
+    call get_fileunit(unit)
+    open(unit=unit,file=filename,action='READ',form='FORMATTED',iostat=ierr)
+    if (ierr/=0) call abort('Failed to open molden file: '//trim(filename))
+
+    ! Extract the header
+    lineno=0
+    line=''
+    do
+       read(unit,'(A)',iostat=ierr) line
+       if (ierr==iostat_end) call abort('Error in mo_molden_read: Reached EOF but could not find molecular orbitals')
+       if (index(trim(line),'[MO]')>0) exit
+       lineno = lineno + 1
+    end do
+
+    allocate(header(lineno),stat=ierr)
+    if (ierr/=0) call abort('Error in mo_molden_read: Failed to allocate header')
+
+    rewind(unit,iostat=ierr)
+    if (ierr/=0) call abort('Error in mo_molden_read: Failed to rewind file')
+
+    do i=1,lineno
+       read(unit,'(A)') line ; header(i)=trim(line)
+    end do
+
+    ! Read the atom data
+    indx=findloc(header, '[Atoms] (AU)') ; lineno=indx(1)
+    if (lineno==0) call abort('Error in mo_molden_read: Missing atoms')
+    indx=findloc(header, '[GTO]') ; lineno2=indx(1)
+
+    start=lineno+1 ; end=lineno2-1
+    data%natoms=size(header(start:end))
+
+    print '(A36,":",T40,A)', 'Reading molecular orbitals from file',trim(filename)
+    print '(A15,":",T40,I5/)', 'Number of atoms',data%natoms
+    print '(T22,A20)', 'Atomic contents (AU)'
+    print '(A5,2x,A7,3x,A4,18x,A8)','iatom','species','mass','position'
+    allocate(data%species(data%natoms),data%atom_mass(data%natoms),&
+         data%cart_pos(3,data%natoms),stat=ierr)
+    if (ierr/=0) call abort('Error in mo_molden_read: molecular data')
+    do i=1,data%natoms
+       read(header(start-1+i),*) data%species(i), iatom, data%atom_mass(i),&
+            data%cart_pos(:,i)
+       sp = data%species(i)
+       print '(I5,5x,A2,4x,F5.2,3F14.8)', iatom, uppercase(sp(1:1))//lowercase(sp(2:2)), data%atom_mass(i),&
+            data%cart_pos(:,i)
+    end do
+
+    ! Read GTO section
+    indx=findloc(header, '[GTO]') ; lineno=indx(1)+1
+    do i=lineno,size(header)
+       ! Find end of header
+       if (index(trim(header(i)),']')/=0) then
+          lineno2=i-1
+          exit
+       end if
+    end do
+    call read_gto(header(lineno:lineno2))
+
+    ! Determine if we have spherical or cartesian gaussians
+    line=header(size(header)-2)
+    line2=header(size(header)-1)
+    if (any([(index(line,trim(sph_labels(i))) > 0, i=1,size(sph_labels))])) then
+       data%is_sph=.true.
+       print '(/,A)', 'Basis type: Spherical'
+    else if (index(line,'6G')>0 .or. any([(index(line,trim(sph_labels(i))) > 0, i=1,size(cart_labels))])) then
+       data%is_sph=.false.
+       print '(/,A)', 'Basis type: Cartesian'
+    else
+       call abort('Error in mo_molden_read: Basis set appears to be neither cartesian or spherical...')
+    end if
+
+    ! Count basis functions
+    data%ntotal=0
+    do iatom=1,data%natoms
+       do l=1,maxshell
+          ! Number of possible basis functions for each l depends on Cartesian or spherical
+          if (data%is_sph) then
+             mul = 2*(l-1)+1 ! since l starts from 1, actually 2l+1
+          else
+             mul = l*(l+1)/2 ! since l starts from 1, actually (l+2)(l+1)/2
+          end if
+          data%ntotal = data%ntotal + mul * data%nshell(l,iatom)
+       end do
+    end do
+    print '(A,I5)', 'Number of basis functions: ', data%ntotal
+
+    ! Finished with the header
+    deallocate(header,stat=ierr)
+    if (ierr/=0) call abort('Error in mo_molden_read: Failed to deallocate header')
+
+    ! Write out some information that we have so far on the basis
+    print '(/,T20,A)', 'Number of shells'
+    write(*,'(A5,2x,A7,T30)',advance='no') 'iatom','species'
+    do i=1,maxshell
+       write(*,'(A5)',advance='no') support_l(i:i)
+    end do
+    write(*,'(A)',advance='yes') ''
+
+    do iatom=1,data%natoms
+       sp = data%species(iatom)
+       write(*,'(I5,5x,A2,T30)',advance='no') iatom, uppercase(sp(1:1))//lowercase(sp(2:2))
+       do l=1,maxshell
+          write(*,'(I5)', advance='no') data%nshell(l,iatom)
+       end do
+       write(*,'(A)',advance='yes') ''
+    end do
+
+
+    ! Skip past molecular orbital header
+    read(unit,*) line
+
+    ! Finally read molecular orbitals
+    call read_mo
+
+    close(unit)
+
+  contains
+
+    subroutine read_gto(header_gto)
+      !============================================================!
+      ! Reads the GTO section in the molden file.                  !
+      !------------------------------------------------------------!
+      ! Arguments                                                  !
+      ! header_gto(in) :: lines in molden header for GTOs          !
+      !------------------------------------------------------------!
+      ! Necessary condtions                                        !
+      ! Atom header should have been read and initialised          !
+      !============================================================!
+      use common, only: stderr
+      implicit none
+      character(len=*), intent(in) :: header_gto(:)
+
+      integer :: iatom,isghost,nsp,ifunc,nprim,l
+      real(dp):: con_coeff
+      character :: sh, cur_sh
+
+      allocate(data%nshell(maxshell,data%natoms),stat=ierr)
+      if (ierr/=0) call abort('Error in mo_molden_read: Failed to allocate data%nshell')
+      data%nshell = 0
+
+      ! Determine maximum number of basis functions
+      iatom=0
+      do i=1,size(header_gto)
+         ! Read block for the first orbital
+         read(header_gto(i),'(A)') line
+         if (len_trim(line)==0) cycle ! skip blank line
+         line=adjustl(line)
+
+         ! Check if we have a shell line or not
+         if (scan(line(1:1),lowercase(support_l))==0 .and. scan(line(1:1),uppercase(support_l))==0) then
+
+            read(line,*,iostat=ierr) nsp, isghost
+            if (ierr==0) then
+               iatom=iatom+1
+               ! Check atoms are in correct order
+               if (nsp/=iatom) then
+                  write(stderr,*) 'ERROR: Basis functions do not match order of atoms'
+                  write(stderr,*) 'Expected basis for atom=',iatom
+                  write(stderr,*) 'Obtained basis for atom=',nsp
+                  call abort('Error in mo_molden_read: Order of basis functions do not match atoms')
+               end if
+            end if
+         else
+            ! Have shell so read it in
+            sh=lowercase(line(1:1))
+            l=index(support_l,sh)
+            if (l<0) call abort('Error in mo_molden_read: Unknown/not implemented shell '//sh)
+            data%nshell(l,iatom) = data%nshell(l,iatom) + 1
+         end if
+      end do
+
+      ! Now read the exponents for real
+      data%nmax=maxval(data%nshell)
+      allocate(data%exp(data%nmax,maxshell,data%natoms),stat=ierr)
+      if (ierr/=0) call abort('Error in mo_molden_read: Failed to allocate exponents.')
+
+      iatom=0 ; ifunc=0 ; cur_sh=''
+      do i=1,size(header_gto)
+         ! Read block for the first orbital
+         read(header_gto(i),'(A)') line
+         if (len_trim(line)==0) cycle ! skip blank line
+         line=adjustl(line)
+
+         ! Check if we have a shell line or not
+         if (scan(line(1:1),lowercase(support_l))==0 .and. scan(line(1:1),uppercase(support_l))==0) then
+
+            read(line,*,iostat=ierr) iatom, isghost
+            if (ierr/=0) then
+               ! Read exponent instead
+               read(line,*,iostat=ierr) data%exp(ifunc,l,iatom), con_coeff
+               if (ierr/=0) call abort('Error in mo_molden_read: Badly formatted exponent: '//trim(line))
+               ifunc=ifunc+1
+            end if
+         else
+            ! Read shell
+            read(line,*,iostat=ierr) sh, nprim, con_coeff
+            if (ierr/=0) call abort('Error in mo_molden_read: Badly formatted shell: '//trim(line))
+            if (nprim/=1) call abort('Error in mo_molden_read: Contracted basis not supported')
+            sh=lowercase(sh)
+            if (cur_sh/=sh) then
+               ! New shell so reset counter
+               ifunc = 1
+               cur_sh=sh
+            end if
+            l=index(support_l,sh)
+         end if
+      end do
+
+      do iatom=1,data%natoms
+         write(100,'(1x,2I2)')iatom,0
+         do l=1,maxshell
+            do ifunc=1,data%nshell(l,iatom)
+               write(100,'(A1,I5,F6.2)') support_l(l:l), 1, 1.00_dp
+               write(100,'(2F20.10)') data%exp(ifunc,l,iatom), 1.00_dp
+            end do
+         end do
+      end do
+    end subroutine read_gto
+
+    subroutine read_mo
+      !============================================================!
+      ! Reads the molecular orbital (MO) section in a molden file. !
+      !------------------------------------------------------------!
+      ! Necessary condtions                                        !
+      ! Atom header and GTO sections should have been read and     !
+      ! initialised via call to read_atom and read_gto.            !
+      !============================================================!
+      use common, only: stderr
+      implicit none
+      integer :: i,j,nbasis, nmo
+
+      nbasis=data%ntotal
+      nmo=data%ntotal
+
+      data%num_mo=nmo
+      allocate(data%coeffs(nbasis,nmo), data%occ(nbasis), data%eng(nbasis), stat=ierr)
+      if (ierr/=0) call abort('Error in mo_molden_read: Failed to allocate molecular orbital data.')
+
+      do i=1,nmo
+         read(unit,*,err=101,end=102) line ! sym
+         read(unit,*,err=101,end=102) line,data%eng(i)
+         read(unit,*,err=101,end=102) line ! TODO spin
+         read(unit,*,err=101,end=102) line,data%occ(i)
+         do j=1,nbasis
+            read(unit,*) data%coeffs(j,i)
+         end do
+      end do
+
+      return
+
+101   continue
+      write(stderr,*) 'Error reading molecular orbitals i= ',i
+      call abort('Error in mo_molden_read: Failed to read molecular orbital data.')
+102   continue
+      call abort('Error in mo_molden_read: Reached EOF before reading all molecular orbital coefficients.')
+
+    end subroutine read_mo
+  end subroutine mo_molden_read
+
+  ! TODO Need a deallocate routine for mo_data
+  ! TODO Need a copy routine for mo_data
+end module mo
