@@ -4,7 +4,7 @@
 ! definitions of constants that are used throughout the rest  !
 ! of the program.                                             !
 !-------------------------------------------------------------!
-! Author: Visagan Ravindran                                   !
+!              Author: Visagan Ravindran                      !
 !=============================================================!
 module common
   use iso_fortran_env, only : real64, error_unit

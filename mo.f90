@@ -5,8 +5,13 @@
 ! (GTOs) either in Cartesian or spherical Gaussians.          !
 ! At present, the data can be written either in a MOLDEN      !
 ! or GAMESS format.                                           !
+!                                                             !
+! The internal ordering of GTO orbitals follows that of       !
+! of MOLDEN files, particularly the ordering of subshells     !
+! for a given orbital angular momentum which can be found at: !
+! https://www.theochem.ru.nl/molden/molden_format.html        !
 !-------------------------------------------------------------!
-! Author: Visagan Ravindran                                   !
+!              Author: Visagan Ravindran                      !
 !=============================================================!
 module mo
   use common, only: dp, abort
