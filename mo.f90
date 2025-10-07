@@ -24,7 +24,7 @@ module mo
      real(kind=dp),    allocatable :: atom_mass(:)  ! atomic mass
      real(kind=dp),    allocatable :: cart_pos(:,:) ! Cartesian positions (AU)
      ! GTO Data
-     logical                       :: is_sph        ! Using spherical Gaussians
+     logical                       :: is_cart       ! Using Cartesian Gaussians
      integer                       :: nmax          ! Max number of shells across atoms
      integer                       :: ntotal        ! Total number of basis fuctions (overlap dimension)
      integer,          allocatable :: nshell(:,:)   ! Number of each shell for each atom
@@ -42,6 +42,7 @@ module mo
   integer                 :: maxshell=len(l_labels)
   character(2), parameter :: sph_labels(3)=['5D','7F','9G']
   character(3), parameter :: cart_labels(2)=['10F','15G']
+
 contains
 
   subroutine mo_molden_read(filename, data)
@@ -76,7 +77,7 @@ contains
     character(len=2) :: sp
 
     integer :: lineno,lineno2,indx(1),start,end
-    integer :: unit,i,l,ierr,iatom,mul
+    integer :: unit,i,iangmom,ierr,iatom,mul
 
     call get_fileunit(unit)
     open(unit=unit,file=filename,action='READ',form='FORMATTED',iostat=ierr)
@@ -140,10 +141,10 @@ contains
     line=header(size(header)-2)
     line2=header(size(header)-1)
     if (any([(index(line,trim(sph_labels(i))) > 0, i=1,size(sph_labels))])) then
-       data%is_sph=.true.
+       data%is_cart=.false.
        print '(/,A)', 'Basis type: Spherical'
     else if (index(line,'6G')>0 .or. any([(index(line,trim(sph_labels(i))) > 0, i=1,size(cart_labels))])) then
-       data%is_sph=.false.
+       data%is_cart=.true.
        print '(/,A)', 'Basis type: Cartesian'
     else
        call abort('Error in mo_molden_read: Basis set appears to be neither cartesian or spherical...')
@@ -152,14 +153,10 @@ contains
     ! Count basis functions
     data%ntotal=0
     do iatom=1,data%natoms
-       do l=1,maxshell
-          ! Number of possible basis functions for each l depends on Cartesian or spherical
-          if (data%is_sph) then
-             mul = 2*(l-1)+1 ! since l starts from 1, actually 2l+1
-          else
-             mul = l*(l+1)/2 ! since l starts from 1, actually (l+2)(l+1)/2
-          end if
-          data%ntotal = data%ntotal + mul * data%nshell(l,iatom)
+       do iangmom=1,maxshell
+          ! Get the number of possible subshells for this l
+          mul = get_nsubshells(iangmom-1,data%is_cart) ! since angmom starts from 1 rather than l=0
+          data%ntotal = data%ntotal + mul * data%nshell(iangmom,iatom)
        end do
     end do
     print '(A,I5)', 'Number of basis functions: ', data%ntotal
@@ -179,8 +176,8 @@ contains
     do iatom=1,data%natoms
        sp = data%species(iatom)
        write(*,'(I5,5x,A2,T30)',advance='no') iatom, uppercase(sp(1:1))//lowercase(sp(2:2))
-       do l=1,maxshell
-          write(*,'(I5)', advance='no') data%nshell(l,iatom)
+       do iangmom=1,maxshell
+          write(*,'(I5)', advance='no') data%nshell(iangmom,iatom)
        end do
        write(*,'(A)',advance='yes') ''
     end do
@@ -337,6 +334,18 @@ contains
 
     end subroutine read_mo
   end subroutine mo_molden_read
+
+  integer function get_nsubshells(l,is_cart)
+    implicit none
+    integer,  intent(in) :: l
+    logical,  intent(in) :: is_cart
+
+    if (is_cart) then ! Cartesian GTOs
+       get_nsubshells = (l+1)*(l+2)/2
+    else ! Spherical GTOs
+       get_nsubshells = 2*l+1
+    end if
+  end function get_nsubshells
 
   ! TODO Need a deallocate routine for mo_data
   ! TODO Need a copy routine for mo_data
