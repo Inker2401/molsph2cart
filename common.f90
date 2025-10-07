@@ -20,6 +20,10 @@ module common
 
   integer, parameter, private :: maxunit=100
 
+  interface get_sort_index
+     module procedure :: get_sort_index_char
+  end interface get_sort_index
+  private :: get_sort_index_char
 contains
 
   subroutine abort(msg)
@@ -222,4 +226,44 @@ contains
        if (unit>maxunit) call abort('Error in get_fileunit: Exceed maxunit, increase it or close some files!')
     end do
   end subroutine get_fileunit
+
+  subroutine get_sort_index_char(nelem,charlen,arr1,arr2,indx)
+    !============================================================!
+    ! Returns the indices that sort arr1 according to arr2       !
+    ! i.e. the indices that give the slice for arr1 to equal arr2!
+    ! NB: This assumes there are no duplicate entries.           !
+    !------------------------------------------------------------!
+    ! Arguments                                                  !
+    ! nelem(in):: number of elements in arr1 (and arr2)          !
+    ! charlen(in):: length of characters in arr1 (and arr2)      !
+    ! arr1(in) :: array to sort                                  !
+    ! arr2(in) :: sorting array                                  !
+    ! indx(out):: indices of the array to match                  !
+    !------------------------------------------------------------!
+    ! Necessary Conditions                                       !
+    ! Both arrays must have the same size and character length   !
+    !============================================================!
+    implicit none
+    integer,            intent(in) :: nelem
+    integer,            intent(in) :: charlen
+    character(charlen), intent(in) :: arr1(nelem)
+    character(charlen), intent(in) :: arr2(nelem)
+    integer,           intent(out), allocatable :: indx(:)
+
+    integer :: i,j,stat
+
+    allocate(indx(nelem),stat=stat)
+    if (stat/=0) call abort('Error in get_sort_index_char: Failed to allocate indx')
+
+    do i=1,nelem
+       do j=1,nelem
+          if (arr1(i)==arr2(j)) then
+             indx(i)=j
+             ! If found match, then exit and continue to next element
+             exit
+          end if
+       end do
+    end do
+
+  end subroutine get_sort_index_char
 end module common
