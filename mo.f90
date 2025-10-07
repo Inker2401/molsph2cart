@@ -29,7 +29,7 @@ module mo
      ! GTO Data
      logical                       :: is_cart       ! Using Cartesian Gaussians
      integer                       :: nmax          ! Max number of shells across atoms
-     integer                       :: ntotal        ! Total number of basis fuctions (overlap dimension)
+     integer                       :: nbasis        ! Total number of basis fuctions (overlap dimension)
      integer,          allocatable :: nshell(:,:)   ! Number of each shell for each atom
      real(dp),         allocatable :: exp(:,:,:)    ! exponents alpha in exp(-alpha r^2) (function, shell, species)
      real(dp),         allocatable :: weight(:,:,:) ! contraction weights (function, shell, species)
@@ -185,15 +185,15 @@ contains
     end if
 
     ! Count basis functions
-    data%ntotal=0
+    data%nbasis=0
     do iatom=1,data%natoms
        do iangmom=1,maxshell
           ! Get the number of possible subshells for this l
           mul = get_nsubshells(iangmom-1,data%is_cart) ! since angmom starts from 1 rather than l=0
-          data%ntotal = data%ntotal + mul * data%nshell(iangmom,iatom)
+          data%nbasis = data%nbasis + mul * data%nshell(iangmom,iatom)
        end do
     end do
-    print '(A,I5)', 'Number of basis functions: ', data%ntotal
+    print '(A,I5)', 'Number of basis functions: ', data%nbasis
 
     ! Finished with the header
     deallocate(header,stat=ierr)
@@ -342,10 +342,10 @@ contains
       !============================================================!
       use common, only: stderr
       implicit none
-      integer :: i,j,nbasis, nmo
-
-      nbasis=data%ntotal
-      nmo=data%ntotal
+      integer :: i,j, nbasis, nmo, nao
+      real(dp):: coeff
+      nbasis=data%nbasis
+      nmo=data%nbasis
 
       data%num_mo=nmo
       allocate(data%coeffs(nbasis,nmo), data%occ(nbasis), data%eng(nbasis), stat=ierr)
@@ -357,7 +357,8 @@ contains
          read(unit,*,err=101,end=102) line ! TODO spin
          read(unit,*,err=101,end=102) line,data%occ(i)
          do j=1,nbasis
-            read(unit,*) data%coeffs(j,i)
+            read(unit,*) nao, coeff
+            data%coeffs(nao,i)=coeff
          end do
       end do
 
