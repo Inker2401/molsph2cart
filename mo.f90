@@ -33,8 +33,8 @@ module mo
   end type mo_data
 
   ! Supported angular momentum channels
-  character(4), parameter :: support_l='spdf'
-  integer                 :: maxshell=len(support_l)
+  character(4), parameter :: l_labels='spdf'
+  integer                 :: maxshell=len(l_labels)
   character(2), parameter :: sph_labels(3)=['5D','7F','9G']
   character(3), parameter :: cart_labels(2)=['10F','15G']
 contains
@@ -167,7 +167,7 @@ contains
     print '(/,T20,A)', 'Number of shells'
     write(*,'(A5,2x,A7,T30)',advance='no') 'iatom','species'
     do i=1,maxshell
-       write(*,'(A5)',advance='no') support_l(i:i)
+       write(*,'(A5)',advance='no') l_labels(i:i)
     end do
     write(*,'(A)',advance='yes') ''
 
@@ -222,7 +222,7 @@ contains
          line=adjustl(line)
 
          ! Check if we have a shell line or not
-         if (scan(line(1:1),lowercase(support_l))==0 .and. scan(line(1:1),uppercase(support_l))==0) then
+         if (scan(line(1:1),lowercase(l_labels))==0 .and. scan(line(1:1),uppercase(l_labels))==0) then
 
             read(line,*,iostat=ierr) nsp, isghost
             if (ierr==0) then
@@ -238,7 +238,7 @@ contains
          else
             ! Have shell so read it in
             sh=lowercase(line(1:1))
-            l=index(support_l,sh)
+            l=index(l_labels,sh)
             if (l<0) call abort('Error in mo_molden_read: Unknown/not implemented shell '//sh)
             data%nshell(l,iatom) = data%nshell(l,iatom) + 1
          end if
@@ -257,7 +257,7 @@ contains
          line=adjustl(line)
 
          ! Check if we have a shell line or not
-         if (scan(line(1:1),lowercase(support_l))==0 .and. scan(line(1:1),uppercase(support_l))==0) then
+         if (scan(line(1:1),lowercase(l_labels))==0 .and. scan(line(1:1),uppercase(l_labels))==0) then
 
             read(line,*,iostat=ierr) iatom, isghost
             if (ierr/=0) then
@@ -277,19 +277,20 @@ contains
                ifunc = 1
                cur_sh=sh
             end if
-            l=index(support_l,sh)
+            l=index(l_labels,sh)
          end if
       end do
 
-      do iatom=1,data%natoms
-         write(100,'(1x,2I2)')iatom,0
-         do l=1,maxshell
-            do ifunc=1,data%nshell(l,iatom)
-               write(100,'(A1,I5,F6.2)') support_l(l:l), 1, 1.00_dp
-               write(100,'(2F20.10)') data%exp(ifunc,l,iatom), 1.00_dp
-            end do
-         end do
-      end do
+      ! DEBUG Check shells read in correct order
+      ! do iatom=1,data%natoms
+      !    write(100,'(1x,2I2)')iatom,0
+      !    do l=1,maxshell
+      !       do ifunc=1,data%nshell(l,iatom)
+      !          write(100,'(A1,I5,F6.2)') l_labels(l:l), 1, 1.00_dp
+      !          write(100,'(2F20.10)') data%exp(ifunc,l,iatom), 1.00_dp
+      !       end do
+      !    end do
+      ! end do
     end subroutine read_gto
 
     subroutine read_mo
