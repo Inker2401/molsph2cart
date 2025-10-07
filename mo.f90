@@ -435,6 +435,78 @@ contains
     end if
   end function get_nsubshells
 
+  subroutine mo_molden_write(data, filename)
+    !============================================================!
+    ! This routine writes the molecular orbitals in a GTO basis  !
+    ! in a molden file format.                                   !
+    !                                                            !
+    ! The ordering of the molecular orbitals is given by the     !
+    ! hierachy [atom],[shell],[subshell]                         !
+    ! In other words, if atom 1 has 2 p subshells,               !
+    ! the px, py, pz orbitals will be given for the first,       !
+    ! followed by the px, py, pz for the second.                 !
+    ! More information can be found at:                          !
+    ! https://www.theochem.ru.nl/molden/molden_format.html       !
+    !------------------------------------------------------------!
+    ! Arguments                                                  !
+    ! data(in)     :: the molden data                            !
+    ! filename(in) :: the file to read the molden from           !
+    !------------------------------------------------------------!
+    ! Necessary conditions                                       !
+    ! data must be initialised with valid MO data.               !
+    !============================================================!
+    use common, only: get_fileunit
+    implicit none
+    type(mo_data),   intent(in) :: data
+    character(len=*),intent(in) :: filename
+    integer :: unit
+    integer :: ierr
+
+    integer :: iatom,iangmom,ish,imo,ibasis
+    call get_fileunit(unit)
+    open(unit=unit,file=trim(filename),action='WRITE',form='FORMATTED',status='REPLACE',iostat=ierr)
+    if (ierr/=0) call abort('Error in mo_molden_write: Failed to open molden file')
+
+    ! Write header
+    write(unit,'(A)') '[Molden Format]'
+    write(unit,'(A)') '[Atoms] (AU)'
+    do iatom=1,data%natoms
+       write(unit,'(A2,I5,I5,3(F20.10))') data%species(iatom),iatom,nint(data%atom_mass(iatom)),data%cart_pos(1:3,iatom)
+    end do
+
+    write(unit,'(A)') '[GTO]'
+    do iatom=1,data%natoms
+       write(unit,'(I5,2x,I1)') iatom, 0
+       do iangmom=1,maxshell
+          do ish=1,data%nshell(iangmom,iatom)
+             write(unit,'(1x,A1,I5,1x,F6.2,/,F20.10,1x,F20.10)') l_labels(iangmom:iangmom), 1, 1.0_dp,&
+                  data%exp(ish,iangmom,iatom),data%weight(ish,iangmom,iatom)
+          end do
+       end do
+       write(unit,'(A)') ''
+    end do
+
+    if (data%is_cart) then
+       write(unit,'(A4,/,A4)') '[10F]','[15G]'
+    else
+       write(unit,'(A4,/,A4)') '[5D]','[9G]'
+    end if
+    write(unit,'(A)') ' '
+
+    write(unit,'(A)') '[MO]'
+    do imo=1,data%num_mo
+       write(unit,'(1x,"Sym=",1x,A)') 'A'
+       write(unit,'(1x,"Ene=",1x,ES20.10)') data%eng(imo)
+       write(unit,'(1x,"Spin=",1x,A)') 'Alpha'
+       write(unit,'(1x,"Occup=",1x,ES20.10)') data%occ(imo)
+       do ibasis=1,data%nbasis
+          write(unit,'(I5,1x,ES20.10)') ibasis,data%coeffs(ibasis,imo)
+       end do
+    end do
+    close(unit)
+
+  end subroutine mo_molden_write
+
   ! TODO Need a deallocate routine for mo_data
   ! TODO Need a copy routine for mo_data
 end module mo
