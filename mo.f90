@@ -17,6 +17,9 @@ module mo
   use common, only: dp, abort
   implicit none
 
+  integer,           parameter, private    :: len_label=17
+  character(len=19), parameter, private    :: label_fmt='(I5,2x,A2,1x,I2,A5)'
+
   type mo_data
      ! Atomic Data
      integer                       :: natoms        ! number of atoms
@@ -35,13 +38,44 @@ module mo
      real(dp),         allocatable :: occ(:)         ! occupancy of molecular orbitals
      real(dp),         allocatable :: eng(:)         ! energy of molecular orbitals
      real(dp),         allocatable :: coeffs(:,:)    ! molecular orbitals (basis, orbital)
+     ! Labels for molecular orbitals
+     logical                       :: have_labels=.false.
+     character(len_label),allocatable :: mo_labels(:)
   end type mo_data
 
   ! Supported angular momentum channels
   character(4), parameter :: l_labels='spdf'
-  integer                 :: maxshell=len(l_labels)
+  integer,      parameter :: maxshell=len(l_labels)
   character(2), parameter :: sph_labels(3)=['5D','7F','9G']
   character(3), parameter :: cart_labels(2)=['10F','15G']
+
+  ! Basis set subshell labels
+  ! NB: maxshell starts from 1 but usual formulas start from l=0
+  integer,         parameter, private :: nmaxsph=2*maxshell-1
+  integer,         parameter, private :: nmaxcar=maxshell*(maxshell+1)/2
+  character(len=3),parameter, private :: blk3='   '
+  character(len=5),parameter, private :: blank5='     '
+
+  character(len=len(blk3)), parameter :: molden_sph_labels(nmaxsph,maxshell) = reshape([&
+    's  ', blk3, blk3, blk3, blk3, blk3, blk3,&
+    'p+1', 'p-1', 'p+0', blk3, blk3, blk3, blk3,&
+    'd+0', 'd+1', 'd-1', 'd+2', 'd-2', blk3, blk3,&
+    'f+0', 'f+1', 'f-1', 'f+2', 'f-2', 'f+3', 'f-3'&
+    ], shape=[nmaxsph,maxshell])
+
+  character(len=len(blank5)), parameter :: molden_cart_labels(nmaxcar,maxshell) = reshape([&
+    'S    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+    'X    ', 'Y    ', 'Z    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+    'XX   ', 'YY   ', 'ZZ   ', 'XY   ', 'XZ   ', 'YZ   ', blank5, blank5, blank5, blank5,&
+    'XXX  ', 'YYY  ', 'ZZZ  ', 'XYY  ', 'XXY  ', 'XXZ  ', 'XZZ  ', 'YZZ  ', 'YYZ  ', 'XYZ  '&
+    ], shape=[nmaxcar,maxshell])
+
+  character(len=len(blank5)), parameter :: gamess_cart_labels(nmaxcar,maxshell) = reshape([&
+       'S    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+       'X    ', 'Y    ', 'Z    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+       'XX   ', 'YY   ', 'ZZ   ', 'XY   ', 'XZ   ', 'YZ   ', blank5, blank5, blank5, blank5,&
+       'XXX  ', 'YYY  ', 'ZZZ  ', 'XXY  ', 'XXZ  ', 'XYY  ', 'YYZ  ', 'XZZ  ', 'YZZ  ', 'XYZ  '&
+       ], shape=[nmaxcar,maxshell])
 
 contains
 
@@ -186,8 +220,11 @@ contains
     ! Skip past molecular orbital header
     read(unit,*) line
 
-    ! Finally read molecular orbitals
+    ! Finally read molecular orbitals coefficients, occupancies and energies etc.
     call read_mo
+
+    ! Initialise the labels for the molecular orbitals
+    call mo_set_labels(data)
 
     close(unit)
 
@@ -334,6 +371,37 @@ contains
 
     end subroutine read_mo
   end subroutine mo_molden_read
+
+  subroutine mo_set_labels(data)
+    implicit none
+    type(mo_data), intent(inout) :: data
+    integer :: ierr,iatom,iangmom,ish,isubsh,nsh,n
+
+    character(len=len_label) :: label
+
+    if (data%have_labels) call abort('Error in mo_set_labels: Labels are already initialised.')
+    allocate(data%mo_labels(data%num_mo), stat=ierr)
+    if (ierr/=0) call abort('Error in mo_set_labels: Failed to allocate labels.')
+
+    n=1
+    do iatom=1,data%natoms
+       do iangmom=1,maxshell
+          ! If empty shell skip
+          nsh=data%nshell(iangmom,iatom)
+          if (nsh==0) cycle
+          do ish=1,nsh
+             do isubsh=1,get_nsubshells(iangmom-1,data%is_cart)
+                label(1:len_label)=''
+                write(label(:),label_fmt) n, trim(data%species(iatom)), iatom, trim(molden_sph_labels(isubsh,iangmom))
+                data%mo_labels(n)=label
+                n=n+1
+             end do
+          end do
+       end do
+    end do
+
+    data%have_labels=.true.
+  end subroutine mo_set_labels
 
   integer function get_nsubshells(l,is_cart)
     implicit none
