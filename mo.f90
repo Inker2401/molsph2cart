@@ -79,7 +79,7 @@ module mo
 
 contains
 
-  subroutine mo_molden_read(filename, data)
+  subroutine mo_molden_read(data,filename)
     !============================================================!
     ! This routine reads the data from a molden file, in         !
     ! particular the GTO basis set and the molecular orbitals    !
@@ -94,8 +94,8 @@ contains
     ! https://www.theochem.ru.nl/molden/molden_format.html       !
     !------------------------------------------------------------!
     ! Arguments                                                  !
-    ! filename(in) :: the file to read the molden from           !
     ! data(out)    :: the molden data                            !
+    ! filename(in) :: the file to read the molden from           !
     !============================================================!
     use, intrinsic :: iso_fortran_env, only : iostat_end
 
@@ -285,7 +285,7 @@ contains
 
       ! Now read the exponents for real
       data%nmax=maxval(data%nshell)
-      allocate(data%exp(data%nmax,maxshell,data%natoms),stat=ierr)
+      allocate(data%exp(data%nmax,maxshell,data%natoms),data%weight(data%nmax,maxshell,data%natoms),stat=ierr)
       if (ierr/=0) call abort('Error in mo_molden_read: Failed to allocate exponents.')
 
       iatom=0 ; ifunc=0 ; cur_sh=''
@@ -300,11 +300,11 @@ contains
 
             read(line,*,iostat=ierr) iatom, isghost
             if (ierr/=0) then
-               ! Read exponent instead
-               read(line,*,iostat=ierr) data%exp(ifunc,l,iatom), con_coeff
+               ! We have an exponent instead
+               read(line,*,iostat=ierr) data%exp(ifunc,l,iatom), data%weight(ifunc,l,iatom)
                if (ierr/=0) call abort('Error in mo_molden_read: Badly formatted exponent: '//trim(line))
-               ifunc=ifunc+1
             end if
+            ifunc=ifunc+1
          else
             ! Read shell
             read(line,*,iostat=ierr) sh, nprim, con_coeff
