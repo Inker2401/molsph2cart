@@ -237,7 +237,7 @@ contains
       ! Arguments                                                  !
       ! header_gto(in) :: lines in molden header for GTOs          !
       !------------------------------------------------------------!
-      ! Necessary condtions                                        !
+      ! Necessary conditions                                       !
       ! Atom header should have been read and initialised          !
       !============================================================!
       use common, only: stderr
@@ -336,7 +336,7 @@ contains
       !============================================================!
       ! Reads the molecular orbital (MO) section in a molden file. !
       !------------------------------------------------------------!
-      ! Necessary condtions                                        !
+      ! Necessary conditions                                       !
       ! Atom header and GTO sections should have been read and     !
       ! initialised via call to read_atom and read_gto.            !
       !============================================================!
@@ -373,6 +373,18 @@ contains
   end subroutine mo_molden_read
 
   subroutine mo_set_labels(data)
+    !============================================================!
+    ! Sets the molecular orbital (MO labels for the current set  !
+    ! of MOs.                                                    !
+    !------------------------------------------------------------!
+    ! Arguments                                                  !
+    ! data (inout) :: molecular orbital data                     !
+    !------------------------------------------------------------!
+    ! Necessary conditions                                       !
+    ! Most of the mo_data should already be initialised.         !
+    ! In particular, everything up to read_gto in mo_molden_read !
+    ! should be set and data%num_mo should also be set.          !
+    !============================================================!
     implicit none
     type(mo_data), intent(inout) :: data
     integer :: ierr,iatom,iangmom,ish,isubsh,nsh,n
@@ -404,6 +416,13 @@ contains
   end subroutine mo_set_labels
 
   integer function get_nsubshells(l,is_cart)
+    !============================================================!
+    ! Gets the number of subshells for a given angular momentum  !
+    !------------------------------------------------------------!
+    ! Arguments                                                  !
+    ! l (in) :: orbital angular momentum                         !
+    ! is_cart (in) :: have Cartesian or spherical GTOs?          !
+    !============================================================!
     implicit none
     integer,  intent(in) :: l
     logical,  intent(in) :: is_cart
