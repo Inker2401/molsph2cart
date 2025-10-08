@@ -171,11 +171,10 @@ subroutine print_mat(A,zerotol)
     allocate(U(m,m),VT(n,n),S(min(m,n)),stat=stat)
     if (stat/=0) call abort('Error in pinv: Failed to allocate workspace')
 
+    ! Query workspace and then reallocate workspace
     lwork=-1
     allocate(work(1),stat=stat)
     if (stat/=0) call abort('Error in pinv: Failed to allocate work for workspace query')
-
-    ! Query workspace and then reallocate workspace
     call dgesvd('A','A', m, n, A, lda, S, U, ldu, VT, ldvt, work, lwork, info)
 
     lwork=nint(work(1))

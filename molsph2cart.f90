@@ -21,7 +21,8 @@ program molsph2cart
   ! Get command line arguments
   if (command_argument_count()/=1) call print_help()
   call get_command_argument(1,molden_file)
-  call mo_molden_read(trim(adjustl(molden_file)),current_mo)
+  call mo_molden_read(current_mo,trim(adjustl(molden_file)))
+
 
 contains
 
