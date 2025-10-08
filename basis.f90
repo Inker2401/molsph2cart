@@ -92,6 +92,7 @@ contains
   end subroutine cart2sph
 
   subroutine sph2cart(l,T,analytic)
+    use common, only: pi
     use linalg, only: pinv
     implicit none
     integer, intent(in) :: l
@@ -120,10 +121,39 @@ contains
        call cart2sph(l,S)
        call pinv(S,T)
     else ! analytic inverse
-       ! TODO
-       call abort('Error in sph2cart: Analytic inverse not implemented yet.')
        T=0.0_dp
        select case(l)
+       case(0) ! s shell
+          T(1,1) = 1.0_dp
+       case(1) ! p shell
+          T(1,1) = 1.0_dp; T(2,2) = 1.0_dp; T(3,3) = 1.0_dp
+       ! Jetzt werden andere Saiten aufgezogen!
+       case(2) ! d shell
+          prefactor = sqrt(4.0_dp*pi/15.0_dp)
+          kappa = sqrt(3.0_dp)
+          T(1:3,1) = [-kappa/3.0_dp,-kappa/3.0_dp,2.0_dp*kappa/3.0_dp]
+          T(5,2) = 1.0_dp
+          T(6,3) = 1.0_dp
+          T(1:2,4) = [1.0_dp, -1.0_dp];
+          T(4,5) = 1.0_dp
+          T = prefactor * T
+
+       case(3) ! f shell
+          prefactor = sqrt(pi/7.0_dp)
+          kappa = -sqrt(3.0_dp/2.0_dp); eta = sqrt(15.0_dp); delta = sqrt(5.0_dp/2.0_dp)
+
+          T(1,2) = 3.0_dp/(11.0_dp*kappa) ; T(1,6) = 5.0_dp/(11.0_dp*delta)
+          T(2,3) = 3.0_dp/(11.0_dp*kappa) ; T(2,7) = -5.0_dp/(11.0_dp*delta)
+          T(3,1) = 4.0_dp/11.0_dp
+          T(4,2) = 1.0_dp/(11.0_dp*kappa) ; T(4,6) = -13.0_dp/(11.0_dp*delta)
+          T(5,3) = 1.0_dp/(11.0_dp*kappa) ; T(5,7) = 13.0_dp/(11.0_dp*delta)
+          T(6,1) = -6.0_dp/11.0_dp ; T(6,4) = 2.0_dp/eta
+          T(7,2) = -10.0_dp/(11.0_dp*kappa) ; T(7,6) = -2.0_dp/(11.0_dp*delta)
+          T(8,3) = -10.0_dp/(11.0_dp*kappa) ; T(8,7) = 2.0_dp/(11.0_dp*delta)
+          T(9,1) = -6.0_dp/11.0_dp ; T(9,4) = -2.0_dp/eta
+          T(10,5) = 2.0_dp/eta
+
+          T = prefactor * T
        case default
           call abort('Error in sph2cart: Unsupported angular momentum.')
        end select
