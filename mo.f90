@@ -31,16 +31,16 @@ module mo
      integer                       :: nmax          ! Max number of shells across atoms
      integer                       :: nbasis        ! Total number of basis fuctions (overlap dimension)
      integer,          allocatable :: nshell(:,:)   ! Number of each shell for each atom
-     real(dp),         allocatable :: exp(:,:,:)    ! exponents alpha in exp(-alpha r^2) (function, shell, species)
-     real(dp),         allocatable :: weight(:,:,:) ! contraction weights (function, shell, species)
+     real(dp),         allocatable :: exp(:,:,:)    ! exponents alpha in exp(-alpha r^2) (function, ang momentum, species)
+     real(dp),         allocatable :: weight(:,:,:) ! contraction weights (function, ang momentum, species)
      ! Molecular Orbitals (MO)
      integer                       :: num_mo         ! number of molecular orbitals
      real(dp),         allocatable :: occ(:)         ! occupancy of molecular orbitals
      real(dp),         allocatable :: eng(:)         ! energy of molecular orbitals
      real(dp),         allocatable :: coeffs(:,:)    ! molecular orbitals (basis, orbital)
-     ! Labels for molecular orbitals
+     ! Labels for atomic orbitals (AOs)
      logical                       :: have_labels=.false.
-     character(len_label),allocatable :: mo_labels(:)
+     character(len_label),allocatable :: ao_labels(:)
   end type mo_data
 
   ! Supported angular momentum channels
@@ -225,7 +225,7 @@ contains
     call read_mo
 
     ! Initialise the labels for the molecular orbitals
-    call mo_set_labels(data)
+    call mo_set_ao_labels(data)
 
     close(unit)
 
@@ -374,10 +374,9 @@ contains
     end subroutine read_mo
   end subroutine mo_molden_read
 
-  subroutine mo_set_labels(data)
+  subroutine mo_set_ao_labels(data)
     !============================================================!
-    ! Sets the molecular orbital (MO labels for the current set  !
-    ! of MOs.                                                    !
+    ! Sets the atomic orbital labels for the full current basis. !
     !------------------------------------------------------------!
     ! Arguments                                                  !
     ! data (inout) :: molecular orbital data                     !
@@ -385,7 +384,7 @@ contains
     ! Necessary conditions                                       !
     ! Most of the mo_data should already be initialised.         !
     ! In particular, everything up to read_gto in mo_molden_read !
-    ! should be set and data%num_mo should also be set.          !
+    ! should be set along with data%nbasis.                      !
     !============================================================!
     use basis,only: get_nsubshells
     implicit none
@@ -393,10 +392,10 @@ contains
     integer :: ierr,iatom,iangmom,ish,isubsh,nsh,n
 
     character(len=len_label) :: label
-
-    if (data%have_labels) call abort('Error in mo_set_labels: Labels are already initialised.')
-    allocate(data%mo_labels(data%num_mo), stat=ierr)
-    if (ierr/=0) call abort('Error in mo_set_labels: Failed to allocate labels.')
+    character(len=8)         :: ao
+    if (data%have_labels) call abort('Error in mo_set_ao_labels: Labels are already initialised.')
+    allocate(data%ao_labels(data%nbasis), stat=ierr)
+    if (ierr/=0) call abort('Error in mo_set_ao_labels: Failed to allocate labels.')
 
     n=1
     do iatom=1,data%natoms
@@ -407,8 +406,13 @@ contains
           do ish=1,nsh
              do isubsh=1,get_nsubshells(iangmom-1,data%is_cart)
                 label(1:len_label)=''
-                write(label(:),label_fmt) n, trim(data%species(iatom)), iatom, trim(molden_sph_labels(isubsh,iangmom))
-                data%mo_labels(n)=label
+                if (data%is_cart) then
+                   ao=trim(molden_cart_labels(isubsh,iangmom))
+                else
+                   ao=trim(molden_sph_labels(isubsh,iangmom))
+                end if
+                write(label(:),label_fmt) n, trim(data%species(iatom)), iatom, trim(ao)
+                data%ao_labels(n)=label
                 n=n+1
              end do
           end do
@@ -416,7 +420,7 @@ contains
     end do
 
     data%have_labels=.true.
-  end subroutine mo_set_labels
+  end subroutine mo_set_ao_labels
 
   subroutine mo_molden_write(data, filename)
     !============================================================!
@@ -532,9 +536,9 @@ contains
        deallocate(data%coeffs,stat=ierr)
        if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate coeffs in mo_data')
     end if
-    if (allocated(data%mo_labels)) then
-       deallocate(data%mo_labels,stat=ierr)
-       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate mo_labels in mo_data')
+    if (allocated(data%ao_labels)) then
+       deallocate(data%ao_labels,stat=ierr)
+       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate ao_labels in mo_data')
     end if
 
     data%natoms=0
@@ -594,9 +598,9 @@ contains
 
     modata_2%have_labels=modata_1%have_labels
     if (modata_1%have_labels) then
-       allocate(modata_2%mo_labels(modata_2%num_mo),stat=ierr)
+       allocate(modata_2%ao_labels(modata_2%nbasis),stat=ierr)
        if (ierr/=0) call abort('Error in mo_copy: Failed to allocate MO labels.')
-       modata_2%mo_labels=modata_1%mo_labels
+       modata_2%ao_labels=modata_1%ao_labels
     end if
 
   end subroutine mo_copy

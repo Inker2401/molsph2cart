@@ -17,11 +17,12 @@ program molsph2cart
   implicit none
 
   character(len=max_filepath) :: molden_file
-  type(mo_data)               :: current_mo
+  type(mo_data)               :: current_data, new_mo
   ! Get command line arguments
   if (command_argument_count()/=1) call print_help()
   call get_command_argument(1,molden_file)
-  call mo_molden_read(current_mo,trim(adjustl(molden_file)))
+  call mo_molden_read(current_data,trim(adjustl(molden_file)))
+  print '(A)', ' '
 
 
 contains
