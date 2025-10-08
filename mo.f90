@@ -142,6 +142,7 @@ contains
     indx=findloc(header, '[Atoms] (AU)') ; lineno=indx(1)
     if (lineno==0) call abort('Error in mo_molden_read: Missing atoms')
     indx=findloc(header, '[GTO]') ; lineno2=indx(1)
+    if (lineno2==0) call abort('Error in mo_molden_read: Missing GTO header')
 
     start=lineno+1 ; end=lineno2-1
     data%natoms=size(header(start:end))
@@ -152,7 +153,7 @@ contains
     print '(A5,2x,A7,3x,A4,18x,A8)','iatom','species','mass','position'
     allocate(data%species(data%natoms),data%atom_mass(data%natoms),&
          data%cart_pos(3,data%natoms),stat=ierr)
-    if (ierr/=0) call abort('Error in mo_molden_read: molecular data')
+    if (ierr/=0) call abort('Error in mo_molden_read: Failed to allocate molecular data')
     do i=1,data%natoms
        read(header(start-1+i),*) data%species(i), iatom, data%atom_mass(i),&
             data%cart_pos(:,i)
@@ -645,9 +646,13 @@ contains
     if (ierr/=0) call abort('Error in mo2cart: Failed to allocate new coefficients')
 
     do imo=1,data%num_mo
+       print *, 'Transforming MO ', imo
        ! Transform the current orbital
        call transform_cur_mo
+       print *, ''
     end do
+
+    ! Deallocate old data
     call mo_deallocate(sphdata)
 
   contains
@@ -671,6 +676,7 @@ contains
             nsph=get_nsubshells(l,is_cart=.false.)
             ! Allocate the transformation matrix for this angular momentum number
             call sph2cart(l,Tmat,analytic=l_analytic)
+            print *, 'iatom,l', iatom, l_labels(l+1:l+1)
             do ish=1,nsh
                ! For this shell (angular momentum), there are a certain number of 'magnetic' subshells
                ! so have to actually get the slice.
@@ -678,12 +684,14 @@ contains
                icart2 = icart1 + (ncart-1)
 
                ! DEBUG Indexing for orbitals
-               ! print *, 'Transform sphericals(start,end)', isph1,isph2, 'cartesians(start,end)',icart1,icart2
+               print *, 'Transform sphericals(start,end)', isph1,isph2, 'cartesians(start,end)',icart1,icart2
+
+               ! Transform orbitals
                data%coeffs(icart1:icart2,imo) = matmul(Tmat,sphdata%coeffs(isph1:isph2,imo))
 
                ! Increment orbital indices
-               isph1 = isph1 + nsph
-               icart1 = icart1 + ncart
+               isph1 = isph2 + 1
+               icart1 = icart2 + 1
             end do
 
             deallocate(Tmat,stat=stat)
