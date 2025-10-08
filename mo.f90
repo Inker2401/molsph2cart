@@ -490,6 +490,115 @@ contains
 
   end subroutine mo_molden_write
 
-  ! TODO Need a deallocate routine for mo_data
-  ! TODO Need a copy routine for mo_data
+  subroutine mo_deallocate(data)
+    implicit none
+    type(mo_data), intent(inout) :: data
+
+    integer :: ierr
+
+    if (allocated(data%species)) then
+       deallocate(data%species,stat=ierr)
+       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate species in mo_data')
+    end if
+    if (allocated(data%atom_mass)) then
+       deallocate(data%atom_mass,stat=ierr)
+       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate atom_mass in mo_data')
+    end if
+    if (allocated(data%cart_pos)) then
+       deallocate(data%cart_pos,stat=ierr)
+       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate cart_pos in mo_data')
+    end if
+    if (allocated(data%nshell)) then
+       deallocate(data%nshell,stat=ierr)
+       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate nshell in mo_data')
+    end if
+    if (allocated(data%exp)) then
+       deallocate(data%exp,stat=ierr)
+       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate exp in mo_data')
+    end if
+    if (allocated(data%weight)) then
+       deallocate(data%weight,stat=ierr)
+       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate weight in mo_data')
+    end if
+    if (allocated(data%occ)) then
+       deallocate(data%occ,stat=ierr)
+       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate occ in mo_data')
+    end if
+    if (allocated(data%eng)) then
+       deallocate(data%eng,stat=ierr)
+       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate eng in mo_data')
+    end if
+    if (allocated(data%coeffs)) then
+       deallocate(data%coeffs,stat=ierr)
+       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate coeffs in mo_data')
+    end if
+    if (allocated(data%mo_labels)) then
+       deallocate(data%mo_labels,stat=ierr)
+       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate mo_labels in mo_data')
+    end if
+
+    data%natoms=0
+    data%is_cart=.false.
+    data%nmax=0
+    data%nbasis=0
+    data%num_mo=0
+    data%have_labels=.false.
+  end subroutine mo_deallocate
+
+  subroutine mo_copy(modata_1,modata_2)
+    implicit none
+    type(mo_data), intent(in)    :: modata_1
+    type(mo_data), intent(inout) :: modata_2
+
+    integer :: ierr
+    integer :: natoms
+
+    modata_2%natoms=modata_1%natoms
+
+    natoms=modata_2%natoms
+
+    allocate(modata_2%species(natoms),modata_2%atom_mass(natoms),stat=ierr)
+    if (ierr/=0) call abort('Error in mo_copy: Failed to allocate atom information.')
+    allocate(modata_2%cart_pos(3,natoms),stat=ierr)
+    if (ierr/=0) call abort('Error in mo_copy: Failed to allocate atom postions.')
+    modata_2%species=modata_1%species
+    modata_2%atom_mass=modata_1%atom_mass
+    modata_2%cart_pos=modata_1%cart_pos
+
+    modata_2%is_cart=modata_1%is_cart
+    modata_2%nmax=modata_1%nmax
+    modata_2%nbasis=modata_1%nbasis
+
+    allocate(modata_2%nshell(maxshell,natoms),stat=ierr)
+    if (ierr/=0) call abort('Error in mo_copy: Failed to allocate nshell.')
+    allocate(modata_2%exp(modata_2%nmax,maxshell,natoms),stat=ierr)
+    if (ierr/=0) call abort('Error in mo_copy: Failed to allocate exponents.')
+    allocate(modata_2%weight(modata_2%nmax,maxshell,natoms),stat=ierr)
+    if (ierr/=0) call abort('Error in mo_copy: Failed to allocate weights.')
+
+    modata_2%nshell=modata_1%nshell
+    modata_2%exp=modata_1%exp
+    modata_2%weight=modata_1%weight
+
+    modata_2%num_mo=modata_1%num_mo
+    allocate(modata_2%occ(modata_2%num_mo),stat=ierr)
+    if (ierr/=0) call abort('Error in mo_copy: Failed to allocate occupancies.')
+    allocate(modata_2%eng(modata_2%num_mo),stat=ierr)
+    if (ierr/=0) call abort('Error in mo_copy: Failed to allocate energies.')
+    allocate(modata_2%coeffs(modata_2%nbasis,modata_2%num_mo),stat=ierr)
+    if (ierr/=0) call abort('Error in mo_copy: Failed to allocate MO coefficients.')
+
+    modata_2%occ=modata_1%occ
+    modata_2%eng=modata_1%eng
+    modata_2%coeffs=modata_1%coeffs
+
+    modata_2%have_labels=modata_1%have_labels
+    if (modata_1%have_labels) then
+       allocate(modata_2%mo_labels(modata_2%num_mo),stat=ierr)
+       if (ierr/=0) call abort('Error in mo_copy: Failed to allocate MO labels.')
+       modata_2%mo_labels=modata_1%mo_labels
+    end if
+
+  end subroutine mo_copy
+  ! TODO Documentation mo_copy and mo_deallocate
 end module mo
