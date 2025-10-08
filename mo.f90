@@ -605,4 +605,91 @@ contains
 
   end subroutine mo_copy
   ! TODO Documentation mo_copy and mo_deallocate
+
+  subroutine mo2cart(data,analytic)
+    use basis, only: get_nsubshells
+    implicit none
+    type(mo_data),     intent(inout) :: data
+    logical, optional, intent(in)    :: analytic
+    type(mo_data) :: sphdata
+    logical :: l_analytic
+    integer :: mul,iatom,iangmom,imo,ierr
+
+    if (data%is_cart) return ! already Cartesian
+
+    l_analytic=.true.
+    if (present(analytic))l_analytic=analytic
+    ! Make a copy of the original data
+    call mo_copy(data, sphdata)
+
+    ! We don't need to deallocate everything in original. Just molecular orbital related coefficients and labels and some basis set stuff.
+    data%is_cart=.true.
+    data%nbasis=0
+    do iatom=1,data%natoms
+       do iangmom=1,maxshell
+          ! Get the number of possible subshells for this l
+          mul = get_nsubshells(iangmom-1,data%is_cart) ! since angmom starts from 1 rather than l=0
+          data%nbasis = data%nbasis + mul * data%nshell(iangmom,iatom)
+       end do
+    end do
+    print '(A,I5)', 'Number of Cartesian basis functions: ', data%nbasis
+
+    deallocate(data%coeffs,data%ao_labels,stat=ierr)
+    if (ierr/=0) call abort('Error in mo2cart: Failed to deallocate existing data')
+
+    ! Get new labels
+    data%have_labels=.false.
+    call mo_set_ao_labels(data)
+
+    allocate(data%coeffs(data%nbasis,data%num_mo),stat=ierr)
+    if (ierr/=0) call abort('Error in mo2cart: Failed to allocate new coefficients')
+
+    do imo=1,data%num_mo
+       ! Transform the current orbital
+       call transform_cur_mo
+    end do
+    call mo_deallocate(sphdata)
+
+  contains
+
+    subroutine transform_cur_mo
+      use basis, only: sph2cart
+      implicit none
+      real(dp), allocatable :: Tmat(:,:)
+      integer :: l,nsh,ish,ncart,nsph ! orbital angular momentum (shells) and magnetic quantum number (subshells)
+      integer :: isph1,isph2,icart1,icart2
+      integer :: stat
+
+      isph1=1; icart1=1
+      do iatom=1,data%natoms
+         do iangmom=1,maxshell
+            l=iangmom-1
+            nsh=data%nshell(iangmom,iatom)
+            if (nsh==0) cycle ! empty shell
+
+            ncart=get_nsubshells(l,is_cart=.true.)
+            nsph=get_nsubshells(l,is_cart=.false.)
+            ! Allocate the transformation matrix for this angular momentum number
+            call sph2cart(l,Tmat,analytic=l_analytic)
+            do ish=1,nsh
+               ! For this shell (angular momentum), there are a certain number of 'magnetic' subshells
+               ! so have to actually get the slice.
+               isph2 = isph1 + (nsph-1)
+               icart2 = icart1 + (ncart-1)
+
+               ! DEBUG Indexing for orbitals
+               ! print *, 'Transform sphericals(start,end)', isph1,isph2, 'cartesians(start,end)',icart1,icart2
+               data%coeffs(icart1:icart2,imo) = matmul(Tmat,sphdata%coeffs(isph1:isph2,imo))
+
+               ! Increment orbital indices
+               isph1 = isph1 + nsph
+               icart1 = icart1 + ncart
+            end do
+
+            deallocate(Tmat,stat=stat)
+            if (stat/=0) call abort('Error in transform_cur_mo: Failed to allocate transformation matrix')
+         end do ! iangmom
+      end do ! iatom
+    end subroutine transform_cur_mo
+  end subroutine mo2cart
 end module mo
