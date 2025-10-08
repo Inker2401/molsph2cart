@@ -100,6 +100,7 @@ contains
     use, intrinsic :: iso_fortran_env, only : iostat_end
 
     use common, only: get_fileunit, lowercase, uppercase
+    use basis,  only: get_nsubshells
     implicit none
 
     character(len=*), intent(in)  :: filename
@@ -386,6 +387,7 @@ contains
     ! In particular, everything up to read_gto in mo_molden_read !
     ! should be set and data%num_mo should also be set.          !
     !============================================================!
+    use basis,only: get_nsubshells
     implicit none
     type(mo_data), intent(inout) :: data
     integer :: ierr,iatom,iangmom,ish,isubsh,nsh,n
@@ -415,25 +417,6 @@ contains
 
     data%have_labels=.true.
   end subroutine mo_set_labels
-
-  integer function get_nsubshells(l,is_cart)
-    !============================================================!
-    ! Gets the number of subshells for a given angular momentum  !
-    !------------------------------------------------------------!
-    ! Arguments                                                  !
-    ! l (in) :: orbital angular momentum                         !
-    ! is_cart (in) :: have Cartesian or spherical GTOs?          !
-    !============================================================!
-    implicit none
-    integer,  intent(in) :: l
-    logical,  intent(in) :: is_cart
-
-    if (is_cart) then ! Cartesian GTOs
-       get_nsubshells = (l+1)*(l+2)/2
-    else ! Spherical GTOs
-       get_nsubshells = 2*l+1
-    end if
-  end function get_nsubshells
 
   subroutine mo_molden_write(data, filename)
     !============================================================!
