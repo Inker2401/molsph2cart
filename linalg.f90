@@ -25,17 +25,27 @@ module linalg
 
 contains
 
-  subroutine print_mat(A)
+subroutine print_mat(A,zerotol)
     implicit none
     real(dp), intent(in) :: A(:,:)
-    integer :: i
-    character(15) :: fmtstring
+    real(dp), intent(in), optional :: zerotol
 
-    write(fmtstring,10) size(A,2)
+    real(dp) :: tol
+    integer :: i,j
+
+    tol=1e-10_dp
+    if (present(zerotol)) tol=zerotol
+
     do i=1,size(A,1)
-       print fmtstring, A(i,:)
+       do j=1,size(A,2)
+          if (abs(A(i,j))<tol) then
+             write(*,'(7x,I1,7x)',advance='no') 0
+          else
+             write(*,'(G14.8,1x)',advance='no') A(i,j)
+          end if
+       end do
+       write(*,'(A)') ''
     end do
-    10 format("(",I0,"G17.8,2x)")
   end subroutine print_mat
 
   subroutine matrix_mul_re(A,B,C,opA,opB,alpha,beta)
@@ -55,7 +65,7 @@ contains
     ! Necessary conditions                                       !
     ! C must be allocated with the correct shape for result      !
     ! prior to entry.                                            !
-    ! Number of columns in A = number of rows in B               !
+    ! Number of columns in op(A) = number of rows in op(B)       !
     !============================================================!
     implicit none
     real(dp), intent(in) :: A(:,:)
@@ -69,7 +79,7 @@ contains
     character :: l_opA, l_opB
     real(dp)  :: lalpha, lbeta
 
-    integer  :: m, k, n, nrowB
+    integer  :: m, k, n, nrowB, lda, ldb, ldc
 
     lalpha=1.0_dp; lbeta=0.0_dp ; l_opA='N'; l_opB='N'
     if (present(alpha)) lalpha=alpha
@@ -78,26 +88,27 @@ contains
     if (present(opB)) l_opB=opB
 
     if (l_opA=='N') then
-       m=size(A,1) ; k=size(A,2)
+       m=size(A,1) ; k=size(A,2); lda=m
     else if (l_opA=='T') then
-       m=size(A,2) ; k=size(A,1)
+       m=size(A,2) ; k=size(A,1); lda=k
     else
        call abort('Error in matrix_mul: Unknown opA: '//l_opA)
     end if
 
     if (l_opB=='N') then
-       n=size(B,2); nrowB=size(B,1)
+       n=size(B,2); nrowB=size(B,1); ldb=k
     else if (l_opB=='T') then
-       n=size(B,1); nrowB=size(B,2)
+       n=size(B,1); nrowB=size(B,2); ldb=n
     else
        call abort('Error in matrix_mul: Unknown opB: '//l_opB)
     end if
 
+    ldc = m
     ! Check if we can multiply them, i.e. no. of columns of A match no. of rows of B
     if (k/=nrowB) then
        write(stderr,*) 'MATRIX MULTIPLICATION ERROR'
        write(stderr,*) 'No. of columns in A does not match no. of columns in B'
-       write(stderr,*) 'shape(A)= ', shape(A), 'shape(B)= ', shape(A)
+       write(stderr,*) 'shape(A)= ', shape(A), 'shape(B)= ', shape(B)
        write(stderr,*) 'opA= '//l_opA, ' opB=' //l_opB
        call abort('Error in matrix_mul: Cannot multiply matrices - incompatible shapes')
     end if
@@ -105,13 +116,13 @@ contains
     if (m/=size(C,1).or.n/=size(C,2)) then
        write(stderr,*) 'MATRIX MULTIPLICATION ERROR'
        write(stderr,*) 'Output matrix has wrong shape: ', shape(C)
-       write(stderr,*) 'shape(A)= ', shape(A), 'shape(B)= ', shape(A)
+       write(stderr,*) 'shape(A)= ', shape(A), 'shape(B)= ', shape(B)
        write(stderr,*) 'opA= '//l_opA, ' opB=' //l_opB
        write(stderr,*) 'Expected shape',m,n
        call abort('Error in matrix_mul: Wrong output shape')
     end if
 
-    call dgemm(l_opA,l_opB,m,n,k,lalpha,A,m,B,n,lbeta,C,m)
+    call dgemm(l_opA,l_opB,m,n,k,lalpha,A,lda,B,ldb,lbeta,C,ldc)
   end subroutine matrix_mul_re
 
   subroutine pinv_re(A,Ainv,zerotol)
@@ -155,9 +166,9 @@ contains
     integer  :: stat
 
     m=size(A,1); n=size(A,2)
-    lda=m; ldu=n; ldvt=n
+    lda=m; ldu=m; ldvt=n
 
-    allocate(U(m,n),VT(n,n),S(min(m,n)),stat=stat)
+    allocate(U(m,m),VT(n,n),S(min(m,n)),stat=stat)
     if (stat/=0) call abort('Error in pinv: Failed to allocate workspace')
 
     lwork=-1

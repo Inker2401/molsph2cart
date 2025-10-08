@@ -12,6 +12,7 @@ module common
   integer, parameter :: dp=real64
   integer, parameter :: stderr=error_unit
   integer, parameter :: max_filepath=300
+  real(dp),parameter :: pi=acos(-1.0_dp)
 
   integer, parameter, private :: lower_a=ichar('a')
   integer, parameter, private :: lower_z=ichar('z')
