@@ -659,11 +659,14 @@ contains
 
     subroutine transform_cur_mo
       use basis, only: sph2cart
+      ! use linalg,only: print_mat
+
       implicit none
       real(dp), allocatable :: Tmat(:,:)
       integer :: l,nsh,ish,ncart,nsph ! orbital angular momentum (shells) and magnetic quantum number (subshells)
       integer :: isph1,isph2,icart1,icart2
       integer :: stat
+      ! integer :: i
 
       isph1=1; icart1=1
       do iatom=1,data%natoms
@@ -676,18 +679,30 @@ contains
             nsph=get_nsubshells(l,is_cart=.false.)
             ! Allocate the transformation matrix for this angular momentum number
             call sph2cart(l,Tmat,analytic=l_analytic)
-            print *, 'iatom,l', iatom, l_labels(l+1:l+1)
+
             do ish=1,nsh
                ! For this shell (angular momentum), there are a certain number of 'magnetic' subshells
                ! so have to actually get the slice.
                isph2 = isph1 + (nsph-1)
                icart2 = icart1 + (ncart-1)
 
-               ! DEBUG Indexing for orbitals
-               print *, 'Transform sphericals(start,end)', isph1,isph2, 'cartesians(start,end)',icart1,icart2
-
                ! Transform orbitals
                data%coeffs(icart1:icart2,imo) = matmul(Tmat,sphdata%coeffs(isph1:isph2,imo))
+
+               ! DEBUG Slicing+Transformation
+               ! print '(A,2(I2,1x),A,2(I2,1x))',&
+               !      'Transform sphericals(start,end) ', isph1,isph2, ' to cartesians(start,end) ',icart1,icart2
+               ! print '(A,I2,A,I1)', 'Spherical functions, iatom=',iatom,' l= ',l
+               ! do i=isph1,isph2
+               !    print '("isph=",I2,2x,10ES16.6)', i,sphdata%coeffs(i,imo)
+               ! end do
+               ! print *, 'Transformation matrix: '
+               ! call print_mat(Tmat)
+               ! print '(A,I2,A,I1)', 'Cartesian functions, iatom=',iatom,' l= ',l
+               ! do i=icart1,icart2
+               !    print '("icart=",I2,2x,10ES16.6)', i,data%coeffs(i,imo)
+               ! end do
+               ! print '(A)', ' '
 
                ! Increment orbital indices
                isph1 = isph2 + 1
