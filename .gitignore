@@ -3,3 +3,7 @@
 **.smod
 molsph2cart
 test/MOLDEN_test
+
+# Ignore test executables but not source files
+test/test_*
+!test/test_*.f90
