@@ -673,8 +673,11 @@ contains
       integer :: stat
       integer :: i
 
+      character(len(blk3))   :: cur_sph_label
+      character(len(blank5)) :: cur_cart_label
+
       if (mo_iprint>=3) then
-         print '(A,I3,A,I3)', ' Transforming molecular orbital ', imo, ' of ', data%num_mo
+         print '(A,I3,A,I3)', 'Transforming molecular orbital ', imo, ' of ', data%num_mo
       end if
 
       isph1=1; icart1=1
@@ -704,13 +707,15 @@ contains
                        'Transform sphericals(start,end)= ', isph1,isph2, ' to cartesians(start,end)= ',icart1,icart2
                   print '(A,I2,A,I1)', 'Spherical functions, iatom=',iatom,' l= ',l
                   do i=isph1,isph2
-                     print '("isph=",I2,2x,10ES16.6)', i,sphdata%coeffs(i,imo)
+                     cur_sph_label = molden_sph_labels(i-isph1+1,iangmom)
+                     print '("isph=",I2,3x,A3,5x,ES16.8)', i,cur_sph_label,sphdata%coeffs(i,imo)
                   end do
                   print *, 'Transformation matrix: '
                   call print_mat(Tmat)
                   print '(A,I2,A,I1)', 'Cartesian functions, iatom=',iatom,' l= ',l
                   do i=icart1,icart2
-                     print '("icart=",I2,2x,10ES16.6)', i,data%coeffs(i,imo)
+                     cur_cart_label = molden_cart_labels(i-icart1+1,iangmom)
+                     print '("icart=",I2,2x,A5,5x,ES16.8)', i,cur_cart_label,data%coeffs(i,imo)
                   end do
                   print '(A)', ' '
                end if
