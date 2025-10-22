@@ -482,7 +482,7 @@ contains
     end do
 
     if (data%is_cart) then
-       write(unit,'(A4,/,A4)') '[10F]','[15G]'
+       write(unit,'(A5,/,A5)') '[10F]','[15G]'
     else
        write(unit,'(A4,/,A4)') '[5D]','[9G]'
     end if

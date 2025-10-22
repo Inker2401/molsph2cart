@@ -12,18 +12,25 @@
 !                        Author: Visagan Ravindran                             !
 !==============================================================================!
 program molsph2cart
-  use common, only: dp, max_filepath
+  use common, only: max_filepath
   use mo
   implicit none
 
   character(len=max_filepath) :: molden_file
-  type(mo_data)               :: current_data, new_mo
+  type(mo_data)               :: current_data
+
   ! Get command line arguments
   if (command_argument_count()/=1) call print_help()
   call get_command_argument(1,molden_file)
   call mo_molden_read(current_data,trim(adjustl(molden_file)))
   print '(A)', ' '
 
+  ! Transform from spherical to Cartesian GTOs
+  call mo2cart(current_data)
+
+  ! Write a new Molden file containing Cartesian Gaussians
+  print '(A)', 'Writing new Molden with Cartesian Gaussians to: '//trim(adjustl(molden_file))//'.cart'
+  call mo_molden_write(current_data,trim(adjustl(molden_file))//'.cart')
 
 contains
 
