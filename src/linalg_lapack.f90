@@ -1,52 +1,15 @@
 !=============================================================!
 !                       L I N A L G                           !
-! This module defines some common functions for linear algebra!
+! This submodule wraps various common linear algebra          !
+! operations to their LAPACK functions.                       !
 !-------------------------------------------------------------!
 !              Author: Visagan Ravindran                      !
 !=============================================================!
-module linalg
+submodule (linalg) linalg_lapack
   use common, only: dp, abort, stderr
   implicit none
 
-  private
-
-  public :: matrix_mul
-  public :: pinv
-
-  interface matrix_mul
-     module procedure :: matrix_mul_re
-  end interface matrix_mul
-
-  interface pinv
-     module procedure :: pinv_re
-  end interface pinv
-
-  public :: print_mat
-
 contains
-
-subroutine print_mat(A,zerotol)
-    implicit none
-    real(dp), intent(in) :: A(:,:)
-    real(dp), intent(in), optional :: zerotol
-
-    real(dp) :: tol
-    integer :: i,j
-
-    tol=1e-10_dp
-    if (present(zerotol)) tol=zerotol
-
-    do i=1,size(A,1)
-       do j=1,size(A,2)
-          if (abs(A(i,j))<tol) then
-             write(*,'(7x,I1,7x)',advance='no') 0
-          else
-             write(*,'(G14.8,1x)',advance='no') A(i,j)
-          end if
-       end do
-       write(*,'(A)') ''
-    end do
-  end subroutine print_mat
 
   subroutine matrix_mul_re(A,B,C,opA,opB,alpha,beta)
     !============================================================!
@@ -60,7 +23,7 @@ subroutine print_mat(A,zerotol)
     ! A (in) :: first matrix                                     !
     ! B (in) :: second matrix                                    !
     ! C (inout) :: result                                        !
-    ! See LAPACK documentation for dgemm remaining arguments.    !
+    ! See LAPACK documentation for dgemm for remaining arguments !
     !------------------------------------------------------------!
     ! Necessary conditions                                       !
     ! C must be allocated with the correct shape for result      !
@@ -71,10 +34,10 @@ subroutine print_mat(A,zerotol)
     real(dp), intent(in) :: A(:,:)
     real(dp), intent(in) :: B(:,:)
     real(dp), intent(inout) :: C(:,:)
-    real(dp), intent(in), optional :: alpha
-    real(dp), intent(in), optional :: beta
     character,intent(in), optional :: opA
     character,intent(in), optional :: opB
+    real(dp), intent(in), optional :: alpha
+    real(dp), intent(in), optional :: beta
 
     character :: l_opA, l_opB
     real(dp)  :: lalpha, lbeta
@@ -107,7 +70,7 @@ subroutine print_mat(A,zerotol)
     ! Check if we can multiply them, i.e. no. of columns of A match no. of rows of B
     if (k/=nrowB) then
        write(stderr,*) 'MATRIX MULTIPLICATION ERROR'
-       write(stderr,*) 'No. of columns in A does not match no. of columns in B'
+       write(stderr,*) 'No. of columns in A does not match no. of rows in B'
        write(stderr,*) 'shape(A)= ', shape(A), 'shape(B)= ', shape(B)
        write(stderr,*) 'opA= '//l_opA, ' opB=' //l_opB
        call abort('Error in matrix_mul: Cannot multiply matrices - incompatible shapes')
@@ -220,4 +183,4 @@ subroutine print_mat(A,zerotol)
 
   end subroutine pinv_re
 
-end module linalg
+end submodule linalg_lapack

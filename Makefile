@@ -1,0 +1,81 @@
+# TODO Move this to make.system
+################### BASIC SECTION #####################
+# Fortran compiler (currently only supports gfortran)
+F90 := gfortran
+
+# Build optimisation
+BUILD := debug
+
+# Library for linear algebra (lapack, aocl, openblas)
+# Alternatively, use 'none' to use analytic inverses and intrinsic MATMUL function
+LINALG := none
+
+################### ADVANCED SECTION #####################
+# Fiddle if you know what you are doing!
+ifeq ($(F90),gfortran)
+    FFLAGS_FAST  = -g -fbacktrace -O2 -fimplicit-none -std=f2008
+    FFLAGS_DEBUG = -g -fbacktrace -O0 -fimplicit-none -std=f2008 \
+                   -Wall -Wextra -Wsurprising -Wconversion \
+                   -Wcharacter-truncation -Wdo-subscript -fcheck=all
+else
+    $(error Only F90=gfortran is supported as a compiler)
+endif
+
+################### END OF EDITABLE SECTION #####################
+
+VALID_LINALG = none lapack aocl openblas
+
+$(if $(filter-out $(VALID_LINALG),$(LINALG)),\
+    $(error LINALG should be one of $(VALID_LINALG), not $(LINALG))\
+)
+
+ifeq ($(BUILD),fast)
+    FFLAGS = $(FFLAGS_FAST)
+else ifeq ($(BUILD),debug)
+    FFLAGS = $(FFLAGS_DEBUG)
+else
+    $(error BUILD should be one of fast or debug, not $(BUILD))
+endif
+
+# Decide on which linear algebra module to use
+ifeq ($(LINALG),none)
+    LINALG_FLAGS = -DNOLINALG
+    LATYPE = dummy
+else
+    LATYPE = lapack
+endif
+
+# Decide on the linear algebra library to link against.
+ifeq ($(LINALG),lapack)
+    LINALG_FLAGS = -llapack -lblas
+else ifeq ($(LINALG),aocl)
+    LINALG_FLAGS = -lflame -lblis
+else ifeq ($(LINALG),openblas)
+    LINALG_FLAGS = -lopenblas
+endif
+
+export F90
+export BUILD
+export FFLAGS
+export LINALG_FLAGS
+export LATYPE
+
+################### TARGETS #####################
+
+.PHONY: all default molsph2cart test prereq clean
+
+.DEFAULT_GOAL := molsph2cart
+
+all: molsph2cart test
+
+molsph2cart: prereq
+	$(MAKE) -C src molsph2cart
+
+test: prereq
+	$(MAKE) -C test all
+
+prereq:
+	$(MAKE) -C src prereq
+
+clean:
+	$(MAKE) -C src clean && $(MAKE) -C test clean

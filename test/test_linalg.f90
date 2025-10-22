@@ -1,29 +1,53 @@
 program test_linalg
-  use common, only: dp
+  use common, only: dp, abort
   use linalg
 
   implicit none
-  logical, parameter :: analytic=.false.
   integer ,parameter :: lmax=3
   real(dp),parameter :: zerotol=1e-10_dp
-
+  real(dp),dimension(3,3) :: testA,testB,testC,expC
   integer            :: l
+  logical            :: have_issues
+
+
+  ! Check we can mutiply matrices
+  testB = reshape([1,2,3,4,5,6,7,8,9], shape=[3,3])
+  testA = transpose(testB)
+
+  print *, 'Checking multiplication'
+  expC = matmul(testA,testB)
+  call matrix_mul(testA,testB,testC)
+  if (any(abs(expC-testC)>zerotol)) call abort('MATRIX MULTIPLICATION DOES NOT WORK')
+
+  expC = 2.0_dp*matmul(testA,testB) + 3*expC
+  call matrix_mul(testA,testB,testC,alpha=2.0_dp,beta=3.0_dp)
+  if (any(abs(expC-testC)>zerotol)) call abort('MATRIX MULTIPLICATION WITH SCALARS DOES NOT WORK')
+  print '(A,/)', ' Matrix multiplcation works...'
 
   ! Check inverses
+  have_issues=.false.
+  print *,'Analytic inverses'
   do l=0,lmax
-     call check_l(l)
+     call check_l(l,analytic=.true.)
   end do
-
+  print *, ' '
+  print *, 'Numerical inverses'
+  do l=0,lmax
+     call check_l(l,analytic=.false.)
+  end do
+  if (have_issues) call abort('ONE OR MORE TRANSFORMATION MATRICES ARE WRONG')
+  print '(A,/)', ' Inverses appear correct...'
 contains
 
-  subroutine check_l(l, print_T)
+  subroutine check_l(l, print_T,analytic)
     use basis, only: cart2sph, sph2cart, get_nsubshells
     implicit none
     integer, intent(in) :: l
     logical, intent(in), optional :: print_T
+    logical, intent(in), optional :: analytic
 
     integer, parameter :: unit=20
-    logical :: do_print
+    logical :: do_print,l_analytic
 
     real(dp), dimension(:,:), allocatable :: c2s, s2c,test_c2s,test_s2c
     integer :: ncart, nsph,i,j
@@ -33,6 +57,7 @@ contains
 
     do_print=.false.
     if (present(print_T)) do_print=print_T
+    if (present(analytic)) l_analytic=analytic
 
     ncart=get_nsubshells(l,is_cart=.true.)
     nsph=get_nsubshells(l,is_cart=.false.)
@@ -56,8 +81,8 @@ contains
     close(unit)
 
     call cart2sph(l,c2s)
-    call sph2cart(l,s2c,analytic)
-    print *, 'Checking l=', l
+    call sph2cart(l,s2c,l_analytic)
+    print *, 'Checking l=', l, ' analytic: ',l_analytic
 
     if (do_print) then
        print *, 'Cartesian to Spherical'
@@ -81,10 +106,17 @@ contains
     c2s = abs(c2s-test_c2s)
     s2c = abs(s2c-test_s2c)
 
-    if (any(c2s>zerotol)) print *, 'ERROR l=',l, ' c2s matrix not correct'
-    if (any(s2c>zerotol)) print *, 'ERROR l=',l, ' s2c matrix not correct'
+    if (any(c2s>zerotol)) then
+       print *, 'ERROR l=',l, ' c2s matrix not correct'
+       have_issues=.true.
+    end if
 
-    print *, ''
+    if (any(s2c>zerotol)) then
+       print *, 'ERROR l=',l, ' s2c matrix not correct'
+       have_issues=.true.
+    end if
+
+    print *, ' '
 
     deallocate(c2s,s2c,test_c2s,test_s2c)
   end subroutine

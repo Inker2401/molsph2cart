@@ -6,62 +6,25 @@
 !-------------------------------------------------------------!
 !              Author: Visagan Ravindran                      !
 !=============================================================!
-module linalg
+submodule (linalg) linalg_dummy
   use common, only: dp, abort, stderr
   implicit none
 
-  private
-
-  public :: matrix_mul
-  public :: pinv
-
-  interface matrix_mul
-     module procedure :: matrix_mul_re
-  end interface matrix_mul
-
-  interface pinv
-     module procedure :: pinv_re
-  end interface pinv
-
-  public :: print_mat
-
 contains
 
-  subroutine print_mat(A,zerotol)
-    implicit none
-    real(dp), intent(in) :: A(:,:)
-    real(dp), intent(in), optional :: zerotol
-
-    real(dp) :: tol
-    integer :: i,j
-
-    tol=1e-10_dp
-    if (present(zerotol)) tol=zerotol
-
-    do i=1,size(A,1)
-       do j=1,size(A,2)
-          if (abs(A(i,j))<tol) then
-             write(*,'(7x,I1,7x)',advance='no') 0
-          else
-             write(*,'(G14.8,1x)',advance='no') A(i,j)
-          end if
-       end do
-       write(*,'(A)') ''
-    end do
-  end subroutine print_mat
-
-  subroutine matrix_mul_re(A,B,C)
+  subroutine matrix_mul_re(A,B,C,opA,opB,alpha,beta)
     !============================================================!
     ! Wrapper to Fortran MATMUL to do matrix multiplication      !
-    !                      C = A * B                             !
+    !            C = alpha * (op(A)*op(B)) + beta * op(C)        !
     ! where op(X) is one of op(X)=X or op(X) = X^T               !
     ! IMPORTANT: The result matrix must be allocated with the    !
     ! correct shape prior to entry.                              !
     !------------------------------------------------------------!
     ! Arguments                                                  !
-    ! A (in) :: first matrix                                     !
-    ! B (in) :: second matrix                                    !
+    ! usrA (in) :: first matrix                                  !
+    ! usrB (in) :: second matrix                                 !
     ! C (inout) :: result                                        !
+    ! See LAPACK documentation for dgemm for remaining arguments !
     !------------------------------------------------------------!
     ! Necessary conditions                                       !
     ! C must be allocated with the correct shape for result      !
@@ -72,17 +35,60 @@ contains
     real(dp), intent(in) :: A(:,:)
     real(dp), intent(in) :: B(:,:)
     real(dp), intent(inout) :: C(:,:)
+    character,intent(in), optional :: opA
+    character,intent(in), optional :: opB
+    real(dp), intent(in), optional :: alpha
+    real(dp), intent(in), optional :: beta
 
+    character :: l_opA, l_opB
+    real(dp)  :: lalpha, lbeta
+    real(dp), dimension(:,:),allocatable :: lA,lB
     integer  :: m, k, n, nrowB
 
-    m=size(A,1) ; k=size(A,2)
-    n=size(B,2); nrowB=size(B,1)
+    integer :: ierr
+
+    lalpha=1.0_dp; lbeta=0.0_dp ; l_opA='N'; l_opB='N'
+    if (present(alpha)) lalpha=alpha
+    if (present(beta)) lbeta=beta
+    if (present(opA)) l_opA=opA
+    if (present(opB)) l_opB=opB
+
+    ! Set local matrices
+    m=size(A,1); n=size(A,2)
+    if (l_opA=='N') then
+       allocate(lA(m,n),stat=ierr)
+       if (ierr/=0) call abort('Error in matrix_mul: Failed to allocate local copy of A')
+       lA=A
+    else if(l_opA=='T') then
+       allocate(lA(n,m),stat=ierr)
+       if (ierr/=0) call abort('Error in matrix_mul: Failed to allocate local copy of A')
+       lA=transpose(A)
+    else
+       call abort('Error in matrix_mul: Unknown opA '//l_opA)
+    end if
+
+    m=size(B,1); n=size(B,2)
+    if (l_opB=='N') then
+       allocate(lB(m,n),stat=ierr)
+       if (ierr/=0) call abort('Error in matrix_mul: Failed to allocate local copy of B')
+       lB=B
+    else if(l_opB=='T') then
+       allocate(lB(n,m),stat=ierr)
+       if (ierr/=0) call abort('Error in matrix_mul: Failed to allocate local copy of B')
+       lB=transpose(B)
+    else
+       call abort('Error in matrix_mul: Unknown opB '//l_opB)
+    end if
 
     ! Check if we can multiply them, i.e. no. of columns of A match no. of rows of B
+    m=size(lA,1) ; k=size(lA,2)
+    n=size(lB,2); nrowB=size(lB,1)
+
     if (k/=nrowB) then
        write(stderr,*) 'MATRIX MULTIPLICATION ERROR'
-       write(stderr,*) 'No. of columns in A does not match no. of columns in B'
+       write(stderr,*) 'No. of columns in A does not match no. of rows in B'
        write(stderr,*) 'shape(A)= ', shape(A), 'shape(B)= ', shape(B)
+       write(stderr,*) 'opA= '//l_opA, ' opB=' //l_opB
        call abort('Error in matrix_mul: Cannot multiply matrices - incompatible shapes')
     end if
 
@@ -90,11 +96,18 @@ contains
        write(stderr,*) 'MATRIX MULTIPLICATION ERROR'
        write(stderr,*) 'Output matrix has wrong shape: ', shape(C)
        write(stderr,*) 'shape(A)= ', shape(A), 'shape(B)= ', shape(B)
+       write(stderr,*) 'opA= '//l_opA, ' opB=' //l_opB
        write(stderr,*) 'Expected shape',m,n
        call abort('Error in matrix_mul: Wrong output shape')
     end if
 
-    C = matmul(A,B)
+    ! Perform multiplication and then return result
+    C = lalpha * matmul(lA,lB) + lbeta * C
+
+    deallocate(lA,stat=ierr)
+    if (ierr/=0) call abort('Error in matrix_mul: Failed to deallocate local copy of A')
+    deallocate(lB,stat=ierr)
+    if (ierr/=0) call abort('Error in matrix_mul: Failed to deallocate local copy of B')
   end subroutine matrix_mul_re
 
   subroutine pinv_re(A,Ainv,zerotol)
@@ -107,4 +120,4 @@ contains
     call abort('Error in pinv: LAPACK required to use.')
   end subroutine pinv_re
 
-end module linalg
+end submodule linalg_dummy
