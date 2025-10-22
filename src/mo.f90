@@ -20,6 +20,8 @@ module mo
   integer,           parameter, private    :: len_label=17
   character(len=19), parameter, private    :: label_fmt='(I5,2x,A2,1x,I2,A5)'
 
+  integer                                  :: mo_iprint=2 ! output verbosity
+
   type mo_data
      ! Atomic Data
      integer                       :: natoms        ! number of atoms
@@ -147,19 +149,23 @@ contains
     start=lineno+1 ; end=lineno2-1
     data%natoms=size(header(start:end))
 
+    allocate(data%species(data%natoms),data%atom_mass(data%natoms),data%cart_pos(3,data%natoms),stat=ierr)
+    if (ierr/=0) call abort('Error in mo_molden_read: Failed to allocate molecular data')
+
     print '(A36,":",T40,A)', 'Reading molecular orbitals from file',trim(filename)
     print '(A15,":",T40,I5/)', 'Number of atoms',data%natoms
-    print '(T22,A20)', 'Atomic contents (AU)'
-    print '(A5,2x,A7,3x,A4,18x,A8)','iatom','species','mass','position'
-    allocate(data%species(data%natoms),data%atom_mass(data%natoms),&
-         data%cart_pos(3,data%natoms),stat=ierr)
-    if (ierr/=0) call abort('Error in mo_molden_read: Failed to allocate molecular data')
+    if (mo_iprint>=2) then
+       print '(T22,A20)', 'Atomic contents (AU)'
+       print '(A5,2x,A7,3x,A4,18x,A8)','iatom','species','mass','position'
+    end if
     do i=1,data%natoms
        read(header(start-1+i),*) data%species(i), iatom, data%atom_mass(i),&
             data%cart_pos(:,i)
-       sp = data%species(i)
-       print '(I5,5x,A2,4x,F5.2,3F14.8)', iatom, uppercase(sp(1:1))//lowercase(sp(2:2)), data%atom_mass(i),&
-            data%cart_pos(:,i)
+       if (mo_iprint>=2) then
+          sp = data%species(i)
+          print '(I5,5x,A2,4x,F5.2,3F14.8)', iatom, uppercase(sp(1:1))//lowercase(sp(2:2)), data%atom_mass(i),&
+               data%cart_pos(:,i)
+       end if
     end do
 
     ! Read GTO section
@@ -195,29 +201,30 @@ contains
           data%nbasis = data%nbasis + mul * data%nshell(iangmom,iatom)
        end do
     end do
-    print '(A,I5)', 'Number of basis functions: ', data%nbasis
+    if (mo_iprint>=2) print '(A,I5)', 'Number of basis functions: ', data%nbasis
 
     ! Finished with the header
     deallocate(header,stat=ierr)
     if (ierr/=0) call abort('Error in mo_molden_read: Failed to deallocate header')
 
     ! Write out some information that we have so far on the basis
-    print '(/,T20,A)', 'Number of shells'
-    write(*,'(A5,2x,A7,T30)',advance='no') 'iatom','species'
-    do i=1,maxshell
-       write(*,'(A5)',advance='no') l_labels(i:i)
-    end do
-    write(*,'(A)',advance='yes') ''
-
-    do iatom=1,data%natoms
-       sp = data%species(iatom)
-       write(*,'(I5,5x,A2,T30)',advance='no') iatom, uppercase(sp(1:1))//lowercase(sp(2:2))
-       do iangmom=1,maxshell
-          write(*,'(I5)', advance='no') data%nshell(iangmom,iatom)
+    if (mo_iprint>=2) then
+       print '(/,T20,A)', 'Number of shells'
+       write(*,'(A5,2x,A7,T30)',advance='no') 'iatom','species'
+       do i=1,maxshell
+          write(*,'(A5)',advance='no') l_labels(i:i)
        end do
        write(*,'(A)',advance='yes') ''
-    end do
 
+       do iatom=1,data%natoms
+          sp = data%species(iatom)
+          write(*,'(I5,5x,A2,T30)',advance='no') iatom, uppercase(sp(1:1))//lowercase(sp(2:2))
+          do iangmom=1,maxshell
+             write(*,'(I5)', advance='no') data%nshell(iangmom,iatom)
+          end do
+          write(*,'(A)',advance='yes') ''
+       end do
+    end if
 
     ! Skip past molecular orbital header
     read(unit,*) line
@@ -633,7 +640,7 @@ contains
           data%nbasis = data%nbasis + mul * data%nshell(iangmom,iatom)
        end do
     end do
-    print '(A,I5)', 'Number of Cartesian basis functions: ', data%nbasis
+    if (mo_iprint>=2) print '(A,I5)', 'Number of Cartesian basis functions: ', data%nbasis
 
     deallocate(data%coeffs,data%ao_labels,stat=ierr)
     if (ierr/=0) call abort('Error in mo2cart: Failed to deallocate existing data')
@@ -646,10 +653,8 @@ contains
     if (ierr/=0) call abort('Error in mo2cart: Failed to allocate new coefficients')
 
     do imo=1,data%num_mo
-       print *, 'Transforming MO ', imo
        ! Transform the current orbital
        call transform_cur_mo
-       print *, ''
     end do
 
     ! Deallocate old data
@@ -659,14 +664,18 @@ contains
 
     subroutine transform_cur_mo
       use basis, only: sph2cart
-      ! use linalg,only: print_mat
+      use linalg,only: print_mat
 
       implicit none
       real(dp), allocatable :: Tmat(:,:)
       integer :: l,nsh,ish,ncart,nsph ! orbital angular momentum (shells) and magnetic quantum number (subshells)
       integer :: isph1,isph2,icart1,icart2
       integer :: stat
-      ! integer :: i
+      integer :: i
+
+      if (mo_iprint>=3) then
+         print '(A,I3,A,I3)', ' Transforming molecular orbital ', imo, ' of ', data%num_mo
+      end if
 
       isph1=1; icart1=1
       do iatom=1,data%natoms
@@ -690,19 +699,21 @@ contains
                data%coeffs(icart1:icart2,imo) = matmul(Tmat,sphdata%coeffs(isph1:isph2,imo))
 
                ! DEBUG Slicing+Transformation
-               ! print '(A,2(I2,1x),A,2(I2,1x))',&
-               !      'Transform sphericals(start,end) ', isph1,isph2, ' to cartesians(start,end) ',icart1,icart2
-               ! print '(A,I2,A,I1)', 'Spherical functions, iatom=',iatom,' l= ',l
-               ! do i=isph1,isph2
-               !    print '("isph=",I2,2x,10ES16.6)', i,sphdata%coeffs(i,imo)
-               ! end do
-               ! print *, 'Transformation matrix: '
-               ! call print_mat(Tmat)
-               ! print '(A,I2,A,I1)', 'Cartesian functions, iatom=',iatom,' l= ',l
-               ! do i=icart1,icart2
-               !    print '("icart=",I2,2x,10ES16.6)', i,data%coeffs(i,imo)
-               ! end do
-               ! print '(A)', ' '
+               if (mo_iprint>=3) then
+                  print '(A,2(I2,1x),A,2(I2,1x))',&
+                       'Transform sphericals(start,end)= ', isph1,isph2, ' to cartesians(start,end)= ',icart1,icart2
+                  print '(A,I2,A,I1)', 'Spherical functions, iatom=',iatom,' l= ',l
+                  do i=isph1,isph2
+                     print '("isph=",I2,2x,10ES16.6)', i,sphdata%coeffs(i,imo)
+                  end do
+                  print *, 'Transformation matrix: '
+                  call print_mat(Tmat)
+                  print '(A,I2,A,I1)', 'Cartesian functions, iatom=',iatom,' l= ',l
+                  do i=icart1,icart2
+                     print '("icart=",I2,2x,10ES16.6)', i,data%coeffs(i,imo)
+                  end do
+                  print '(A)', ' '
+               end if
 
                ! Increment orbital indices
                isph1 = isph2 + 1
