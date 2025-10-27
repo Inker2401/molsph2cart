@@ -62,7 +62,32 @@ contains
   end subroutine print_help
 
   subroutine get_ao_ordering(data,srcorder,outorder,ao_indx)
-    ! Gets the sorting index that orders atomic orbitals from Molden to GAMESS.
+    !============================================================!
+    ! Gets the sorting index that orders subshells of a given    !
+    ! from one order to another. This overall order stays        !
+    ! the same, i.e.                                             !
+    !   1) atom                                                  !
+    !   2) orbital angular momentum                              !
+    !   3) shells                                                !
+    !   4) subshells <-- This changes!                           !
+    ! The main purpose of this routine is to facilitate          !
+    ! interoperability between codes where the order of subshells!
+    ! may differ.                                                !
+    !                                                            !
+    ! srcorder and outorder are arrays of shape(nsubsh,maxshell) !
+    ! where the first dimension runs along angular momentum      !
+    ! subshells (e.g. px,py,pz) while the second along orbital   !
+    ! angular momentum.                                          !
+    !------------------------------------------------------------!
+    ! Arguments                                                  !
+    ! data(in)     :: the molden data                            !
+    ! srcorder(in) :: input GTO ordering in data                 !
+    ! outorder(in) :: desired output GTO ordering                !
+    !------------------------------------------------------------!
+    ! Necessary conditions                                       !
+    ! data must be initialised with valid MO data.               !
+    ! srcorder and outorder must have the same shape             !
+    !============================================================!
     use common, only: get_sort_index
     use basis,  only: get_nsubshells
 
@@ -76,6 +101,10 @@ contains
     integer                     :: iatom,iangmom,ish
     integer                     :: ao_start,ao_end
     integer                     :: ierr
+
+    if (.not. all(shape(srcorder)==shape(outorder))) then
+       call abort('get_gamess_ordering: srcorder and outorder do not have the same shape.')
+    end if
 
     allocate(ao_indx(data%nbasis),stat=ierr)
     if(ierr/=0) call abort('get_gamess_ordering: Failed to allocate ao_indx')

@@ -40,6 +40,14 @@ contains
   end function get_nsubshells
 
   subroutine cart2sph(l,T)
+    !============================================================!
+    ! Obtains the transformation matrix from Cartesian to        !
+    ! spherical GTOs for a given angular momentum l.             !
+    !------------------------------------------------------------!
+    ! Arguments                                                  !
+    ! l (in) :: orbital angular momentum                         !
+    ! T (out) :: transformation matrix                           !
+    !============================================================!
     use common, only: pi
     implicit none
     integer, intent(in) :: l
@@ -92,6 +100,14 @@ contains
   end subroutine cart2sph
 
   subroutine sph2cart(l,T,analytic)
+    !============================================================!
+    ! Obtains the transformation matrix from spherical to        !
+    ! Cartesian GTOs for a given angular momentum l.             !
+    !------------------------------------------------------------!
+    ! Arguments                                                  !
+    ! l (in) :: orbital angular momentum                         !
+    ! T (out) :: transformation matrix                           !
+    !============================================================!
     use common, only: pi
     use linalg, only: pinv
     implicit none

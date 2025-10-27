@@ -512,6 +512,13 @@ contains
   end subroutine mo_molden_write
 
   subroutine mo_deallocate(data)
+    !============================================================!
+    ! Uninitialises the data currently stored within the mo_data !
+    ! derived type and releases memory used by any arrays.       !
+    !------------------------------------------------------------!
+    ! Arguments                                                  !
+    ! data(in)     :: the molden data                            !
+    !============================================================!
     implicit none
     type(mo_data), intent(inout) :: data
 
@@ -567,6 +574,17 @@ contains
   end subroutine mo_deallocate
 
   subroutine mo_copy(modata_1,modata_2)
+    !============================================================!
+    ! This routine copies the data stored within modata_1 into   !
+    ! modata_2. Note that the if there is any data initially     !
+    ! stored in modata_2, it will be lost!                       !
+    !------------------------------------------------------------!
+    ! Arguments                                                  !
+    ! Kinda obvious...                                           !
+    !------------------------------------------------------------!
+    ! Necessary conditions                                       !
+    ! modata_1 must be initialised with valid MO data.           !
+    !============================================================!
     implicit none
     type(mo_data), intent(in)    :: modata_1
     type(mo_data), intent(inout) :: modata_2
@@ -623,9 +641,27 @@ contains
     end if
 
   end subroutine mo_copy
-  ! TODO Documentation mo_copy and mo_deallocate
 
   subroutine mo2cart(data,analytic)
+    !============================================================!
+    ! Transforms the coefficients of the molecular orbitals from !
+    ! a spherical to Carteisian GTO set. If the data is already  !
+    ! in Cartesian format, then nothing occurs.                  !
+    !                                                            !
+    ! If analytic is false, then the inverse transform matrices  !
+    ! from spherical to Cartesian will be performed by finding   !
+    ! the Moore-Penrose (pseudo)inverse via singular value       !
+    ! decomposition (SVD) of the original Cartesian to spherical !
+    ! matrices.                                                  !
+    !------------------------------------------------------------!
+    ! Arguments                                                  !
+    ! data(inout)  :: the molden data                            !
+    ! analytic(in) :: use analytic form of transformation        !
+    !                 matrices (default true)                    !
+    !------------------------------------------------------------!
+    ! Necessary conditions                                       !
+    ! data must be initialised with valid MO data.               !
+    !============================================================!
     use basis, only: get_nsubshells
     implicit none
     type(mo_data),     intent(inout) :: data
@@ -744,6 +780,17 @@ contains
   end subroutine mo2cart
 
   subroutine mo_write_basis_info(data,out_file)
+    !============================================================!
+    ! This routine writes some information about the GTO basis   !
+    ! set to a file. Note the actual coefficients are not written!
+    !------------------------------------------------------------!
+    ! Arguments                                                  !
+    ! data(inout)  :: the molden data                            !
+    ! out_file(in) :: output file to write data                  !
+    !------------------------------------------------------------!
+    ! Necessary conditions                                       !
+    ! data must be initialised with valid MO data.               !
+    !============================================================!
     implicit none
     type(mo_data), intent(in) :: data
     integer,       intent(in) :: out_file
