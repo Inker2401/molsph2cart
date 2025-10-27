@@ -35,7 +35,7 @@ def read_molden(moldenfile: str, verbose: bool = True) -> \
 
     Returns
     -------
-    mol.Mole
+    mole.Mole
         molden data
     engs: npt.NDArray
         energy of orbitals
@@ -71,8 +71,33 @@ def read_molden(moldenfile: str, verbose: bool = True) -> \
     return mol, engs, mo_coeffs, occs
 
 
-def calc_grid_dens(mol, mo_coeffs, mo_occs, coords):
-    # TODO Docstring
+def calc_grid_dens(mol: mole.Mole, mo_coeffs: npt.NDArray[np.float64],
+                   mo_occs: npt.NDArray[np.float64],
+                   coords: npt.NDArray[np.float64]) -> Tuple[npt.NDArray[np.float64], np.float64]:
+    """Calculate the density on a grid for an decontracted GTO basis.
+
+    The expected shape of the mo_coeffs is (nAO,nMO) where nAO is the number of basis functions
+    (atomic orbitals).
+
+    Parameters
+    ----------
+    mol : mole.Mole
+        molen data
+    mo_coeffs : npt.NDArray[np.float64]
+        molecular orbital coefficients (shape: nAO, nMO)
+    mo_occs : npt.NDArray[np.float64]
+        molecular orbital occupancies (shape: nMO)
+    coords : npt.NDArray[np.float64]
+        grid coordinates to find density
+
+    Returns
+    -------
+    rho_grid: npt.NDArray[np.float64]
+        density on the grid
+    rho_grid: npt.NDArray[np.float64]
+        number of electrons
+    """
+
     # Calculate the density matrix in atomic orbital basis
     dm = np.dot(mo_coeffs * mo_occs, mo_coeffs.T)
 
@@ -90,28 +115,6 @@ def calc_grid_dens(mol, mo_coeffs, mo_occs, coords):
     rho_grid = np.einsum('pi,ij,pj->p', ao_values, dm, ao_values)
 
     return rho_grid, nelec
-
-
-def get_ao_ordering(nao, nshells, srcorder, outorder):
-    # TODO Docstring
-    ao_indx = np.empty(nao, dtype=np.int32)
-
-    start = 0
-    # Loop around all atomic orbitals
-    natoms, maxshells = nshells.shape
-    for iatom in range(natoms):
-        for l in range(maxshells):
-            ncart = get_nsubsh(l)
-            # For each shell, we have a set number of Cartesian functions
-            for ish in range(nshells[iatom, l]):
-                end = start + ncart
-                l_indx = get_sort_indx(srcorder[l], outorder[l])
-                ao_indx[start:end] = start + l_indx
-
-                # Advance atomic orbital counter
-                start += ncart
-
-    return ao_indx
 
 
 def _read_hippo_header(hippofile):
@@ -223,7 +226,25 @@ def _read_hippo_header(hippofile):
     return natoms, nmo, nao, nshells, exps, coeffs
 
 
-def read_hippo(hippofile):
+def read_hippo(hippofile: str) -> Tuple[npt.NDArray[np.float64],
+                                        npt.NDArray[np.float64],
+                                        npt.NDArray[np.float64]]:
+    """Read data from hippo input file.
+
+    Parameters
+    ----------
+    hippofile : str
+        file to read.
+
+    Returns
+    -------
+    engs: npt.NDArray
+        energy of orbitals
+    mo_coeffs: npt.NDArray
+        coefficients of molecular orbitals (ao,mo)
+    occs: npt.NDArray
+        occupancies of molecular orbitals
+    """
     natoms, nmo, nao, nshells, exps, coeffs = _read_hippo_header(hippofile)
 
     # Read the molecular orbitals
