@@ -259,7 +259,7 @@ contains
     do i=1,nelem
        do j=1,nelem
           if (arr1(i)==arr2(j)) then
-             indx(i)=j
+             indx(j)=i
              ! If found match, then exit and continue to next element
              exit
           end if
