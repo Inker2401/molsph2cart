@@ -6,7 +6,18 @@ from matplotlib.ticker import ScalarFormatter
 from pyscf.gto import mole
 from pyscf.tools import molden
 from typing import Tuple
-from basis import *
+
+
+def get_nsubsh(l: int, is_sph=False) -> int:
+    """Calculate number of spherical angular momentum functions for a given l."""
+    if isinstance(l, int) is False:
+        raise TypeError('l should be an integer.')
+    if l < 0:
+        raise ValueError('l should be greater than or equal to 0.')
+    if is_sph is True:
+        return 2*l+1
+    else:
+        return (l+1)*(l+2)//2
 
 
 def read_molden(moldenfile: str, verbose: bool = True) -> \
