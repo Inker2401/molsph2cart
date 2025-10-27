@@ -17,10 +17,10 @@ module mo
   use common, only: dp, abort
   implicit none
 
-  integer,           parameter, private    :: len_label=17
-  character(len=19), parameter, private    :: label_fmt='(I5,2x,A2,1x,I2,A5)'
+  integer,              parameter  :: len_label=10
+  character(len=19),    parameter  :: label_fmt='(A2,1x,I2,A5)'
 
-  integer                                  :: mo_iprint=2 ! output verbosity
+  integer                          :: mo_iprint=2 ! output verbosity
 
   type mo_data
      ! Atomic Data
@@ -51,7 +51,7 @@ module mo
   character(2), parameter :: sph_labels(3)=['5D','7F','9G']
   character(3), parameter :: cart_labels(2)=['10F','15G']
 
-  ! Basis set subshell labels
+  ! Basis set subshell labels - also define ordering
   ! NB: maxshell starts from 1 but usual formulas start from l=0
   integer,         parameter, private :: nmaxsph=2*maxshell-1
   integer,         parameter, private :: nmaxcar=maxshell*(maxshell+1)/2
@@ -79,6 +79,12 @@ module mo
        'XXX  ', 'YYY  ', 'ZZZ  ', 'XXY  ', 'XXZ  ', 'XYY  ', 'YYZ  ', 'XZZ  ', 'YZZ  ', 'XYZ  '&
        ], shape=[nmaxcar,maxshell])
 
+  character(len=len(blank5)), parameter :: pyscf_cart_labels(nmaxcar,maxshell) = reshape([&
+       'S    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+       'X    ', 'Y    ', 'Z    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+       'XX   ', 'XY   ', 'XZ   ', 'YY   ', 'YZ   ', 'ZZ   ', blank5, blank5, blank5, blank5,&
+       'XXX  ', 'XXY  ', 'XXZ  ', 'XYY  ', 'XYZ  ', 'XZZ  ', 'YYY  ', 'YYZ  ', 'YZZ  ','ZZZ  '&
+       ], shape=[nmaxcar,maxshell])
 contains
 
   subroutine mo_molden_read(data,filename)
@@ -159,12 +165,15 @@ contains
        print '(A5,2x,A7,3x,A4,18x,A8)','iatom','species','mass','position'
     end if
     do i=1,data%natoms
-       read(header(start-1+i),*) data%species(i), iatom, data%atom_mass(i),&
+       read(header(start-1+i),*) sp, iatom, data%atom_mass(i),&
             data%cart_pos(:,i)
+       ! Ensure species is properly formatted with uppercase first and then lowercase
+       sp(1:1) = uppercase(sp(1:1))
+       sp(2:2) = lowercase(sp(2:2))
+       data%species(i) = sp
        if (mo_iprint>=2) then
           sp = data%species(i)
-          print '(I5,5x,A2,4x,F5.2,3F14.8)', iatom, uppercase(sp(1:1))//lowercase(sp(2:2)), data%atom_mass(i),&
-               data%cart_pos(:,i)
+          print '(I5,5x,A2,4x,F5.2,3F14.8)', iatom, data%species(i), data%atom_mass(i), data%cart_pos(:,i)
        end if
     end do
 
@@ -419,7 +428,7 @@ contains
                 else
                    ao=trim(molden_sph_labels(isubsh,iangmom))
                 end if
-                write(label(:),label_fmt) n, trim(data%species(iatom)), iatom, trim(ao)
+                write(label(:),label_fmt) trim(data%species(iatom)), iatom, trim(ao)
                 data%ao_labels(n)=label
                 n=n+1
              end do
@@ -510,43 +519,43 @@ contains
 
     if (allocated(data%species)) then
        deallocate(data%species,stat=ierr)
-       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate species in mo_data')
+       if (ierr/=0) call abort('Error in mo_deallocate: Failed to deallocate species in mo_data')
     end if
     if (allocated(data%atom_mass)) then
        deallocate(data%atom_mass,stat=ierr)
-       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate atom_mass in mo_data')
+       if (ierr/=0) call abort('Error in mo_deallocate: Failed to deallocate atom_mass in mo_data')
     end if
     if (allocated(data%cart_pos)) then
        deallocate(data%cart_pos,stat=ierr)
-       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate cart_pos in mo_data')
+       if (ierr/=0) call abort('Error in mo_deallocate: Failed to deallocate cart_pos in mo_data')
     end if
     if (allocated(data%nshell)) then
        deallocate(data%nshell,stat=ierr)
-       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate nshell in mo_data')
+       if (ierr/=0) call abort('Error in mo_deallocate: Failed to deallocate nshell in mo_data')
     end if
     if (allocated(data%exp)) then
        deallocate(data%exp,stat=ierr)
-       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate exp in mo_data')
+       if (ierr/=0) call abort('Error in mo_deallocate: Failed to deallocate exp in mo_data')
     end if
     if (allocated(data%weight)) then
        deallocate(data%weight,stat=ierr)
-       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate weight in mo_data')
+       if (ierr/=0) call abort('Error in mo_deallocate: Failed to deallocate weight in mo_data')
     end if
     if (allocated(data%occ)) then
        deallocate(data%occ,stat=ierr)
-       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate occ in mo_data')
+       if (ierr/=0) call abort('Error in mo_deallocate: Failed to deallocate occ in mo_data')
     end if
     if (allocated(data%eng)) then
        deallocate(data%eng,stat=ierr)
-       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate eng in mo_data')
+       if (ierr/=0) call abort('Error in mo_deallocate: Failed to deallocate eng in mo_data')
     end if
     if (allocated(data%coeffs)) then
        deallocate(data%coeffs,stat=ierr)
-       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate coeffs in mo_data')
+       if (ierr/=0) call abort('Error in mo_deallocate: Failed to deallocate coeffs in mo_data')
     end if
     if (allocated(data%ao_labels)) then
        deallocate(data%ao_labels,stat=ierr)
-       if (ierr/=0) call abort('Error in mo_copy: Failed to deallocate ao_labels in mo_data')
+       if (ierr/=0) call abort('Error in mo_deallocate: Failed to deallocate ao_labels in mo_data')
     end if
 
     data%natoms=0
@@ -564,6 +573,8 @@ contains
 
     integer :: ierr
     integer :: natoms
+
+    call mo_deallocate(modata_2)
 
     modata_2%natoms=modata_1%natoms
 
@@ -731,4 +742,45 @@ contains
       end do ! iatom
     end subroutine transform_cur_mo
   end subroutine mo2cart
+
+  subroutine mo_write_basis_info(data,out_file)
+    implicit none
+    type(mo_data), intent(in) :: data
+    integer,       intent(in) :: out_file
+
+    integer          :: nsh
+    integer          :: iatom, iangmom, ish
+
+    ! Write number of atoms and molecular orbitals
+    write(out_file,100) 'Number of atoms', data%natoms
+    write(out_file,100) 'Number of MOs', data%num_mo
+    write(out_file,100) 'Number of GTOs', data%nbasis
+    write(out_file,'(A)') ''
+100 format(A,": ",T25,I4)
+
+    ! Write information about the number of GTOs and shells so we can determine the basis size.
+    write(out_file,'(A)') 'NGTOS <species> <ang. momentum label> <nfunctions>'
+    do iatom=1,data%natoms
+       do iangmom=1,maxshell
+          nsh = data%nshell(iangmom,iatom)
+          if (nsh==0) cycle ! Empty shell
+          write(out_file,'(1x,A2,1x,A1,3x,I5)') data%species(iatom),l_labels(iangmom:iangmom),nsh
+       end do
+    end do
+    write(out_file,'(A,/)') 'END_NGTOS'
+
+    ! Write information about contraction coefficients for each Gaussian
+    write(out_file,'(A)') 'GTO <iatom> <species> followed by <ang. momentum label> <exp> <contraction coeff>'
+    do iatom=1,data%natoms
+       write(out_file,'(I5,3x,A2)') iatom, data%species(iatom)
+       do iangmom=1,maxshell
+          do ish=1,data%nshell(iangmom,iatom)
+             write(out_file,'(1x,A1,I5,1x,F6.2,/,F20.10,1x,F20.10)') l_labels(iangmom:iangmom), 1, 1.0_dp,&
+                  data%exp(ish,iangmom,iatom),data%weight(ish,iangmom,iatom)
+          end do
+       end do
+       write(out_file,'(A)') ''
+    end do
+    write(out_file,'(A,/)') 'END_GTO'
+  end subroutine mo_write_basis_info
 end module mo
