@@ -1,5 +1,8 @@
 """
 Read the molecular orbitals expanded in a GTO basis set and write the density on a grid.
+This is primarily intended to check the transformation between spherical and Cartesian
+Gaussians as well as the hippo output.
+
 Copyright (C) 2025 Visagan Ravindran
 
 This program is free software: you can redistribute it and/or modify
@@ -15,6 +18,8 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
+import argparse
+import sys
 from typing import Tuple
 
 import matplotlib.pyplot as plt
@@ -338,9 +343,38 @@ if __name__ == '__main__':
         "legend.framealpha": 1.0,
     })
 
-    sph_file = 'MOLDEN_LiH_01.59_cc-pvtz-decon'
-    cart_file = 'MOLDEN_LiH_01.59_cc-pvtz-decon.cart'
-    hippo_file = 'MOLDEN_LiH_01.59_cc-pvtz-decon.pyscf'
+    # Parse arguments
+    parser = argparse.ArgumentParser(
+        description='Read the molecular orbitals from the MOLDEN file in spherical ' +
+        'and Cartesian GTOs and plot the density on a grid',
+        prog='molden2grid.py',
+        usage='%(prog)s [options] <molden_sph>'
+    )
+    parser.add_argument(
+        'sph_file',
+        type=str,
+        help='MOLDEN containing molecular orbitals in spherical GTOs',
+        nargs='?'
+    )
+
+    args = parser.parse_args()
+
+    sph_file = args.sph_file
+    if sph_file is None:
+        parser.print_help()
+        sys.exit(0)
+
+    cart_file = sph_file+'.cart'
+    hippo_file = sph_file+'.pyscf'
+    for filename, label in zip((cart_file, hippo_file),
+                               ('spherical Molden', 'Cartesian Molden', 'hippo output')):
+        try:
+            with open(filename, 'r', encoding='ascii') as f:
+                pass
+        except FileNotFoundError as exc:
+            raise FileNotFoundError(
+                f'Could not open {label} file: {filename}'
+            ) from exc
 
     sph_mol, sph_engs, sph_coeffs, sph_occs = read_molden(sph_file)
     print('')
