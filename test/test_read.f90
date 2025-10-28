@@ -1,5 +1,4 @@
-program molsph2cart
-  use common, only: dp, max_filepath
+program test_read
   use mo
   implicit none
 
@@ -19,4 +18,4 @@ program molsph2cart
   call mo_deallocate(new_mo)
   call mo_deallocate(current_data)
 
-end program molsph2cart
+end program test_read
