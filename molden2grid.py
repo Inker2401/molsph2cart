@@ -307,7 +307,36 @@ def read_hippo(hippofile: str) -> Tuple[npt.NDArray[np.float64],
 
 
 if __name__ == '__main__':
-    plt.style.use('~/xmgrace.mplstyle')
+    plt.rcParams.update({
+        # Core Settings
+        "text.usetex": False,
+        "font.family": "serif",
+        "figure.dpi": 120,
+        "font.size": 14,
+        "axes.labelsize": 16,
+        "axes.titlesize": 16,
+        "lines.linewidth": 1.75,
+        "lines.markersize": 10,
+
+        # Tick formatting
+        "xtick.minor.visible": True,
+        "xtick.direction": "in",
+        "xtick.top": True,
+        "xtick.bottom": True,
+        "xtick.major.size": 7,
+        "xtick.minor.size": 5,
+
+        "ytick.minor.visible": True,
+        "ytick.direction": "in",
+        "ytick.left": True,
+        "ytick.right": True,
+        "ytick.major.size": 7,
+        "ytick.minor.size": 5,
+
+        # Legend
+        "legend.fancybox": False,
+        "legend.framealpha": 1.0,
+    })
 
     sph_file = 'MOLDEN_LiH_01.59_cc-pvtz-decon'
     cart_file = 'MOLDEN_LiH_01.59_cc-pvtz-decon.cart'
