@@ -63,28 +63,32 @@ def read_molden(moldenfile: str, verbose: bool = True) -> \
     """
 
     # Read the molden file.
-    print(f'Read molecular orbitals from: {moldenfile}')
     mol, engs, mo_coeffs, occs, *_ = molden.load(moldenfile)
 
-    print('Number of atoms:' + ' '*14 + f'{mol.natm:5n}')
-    print('')
+    if verbose is True:
+        print(f'Read molecular orbitals from: {moldenfile}')
+        print('Number of atoms:' + ' '*14 + f'{mol.natm:5n}')
+        print('')
 
-    print(' '*22 + 'Atomic Contents(AU)')
-    print('iatom  species   mass'+' '*18+'postion')
+        print(' '*22 + 'Atomic Contents(AU)')
+        print('iatom  species   mass'+' '*18+'postion')
+
     pos = mol.atom_coords()
     masses = mole.atom_mass_list(mol)
     for iatom in range(mol.natm):
         symb = mol.atom_symbol(iatom)
         x, y, z = pos[iatom]
-        print(f'{iatom+1:>5n}     {symb:>3s}   {masses[iatom]:5.2f}',
-              (3*'{:14.8f}').format(x, y, z))
-    print('')
+        if verbose is True:
+            print(f'{iatom+1:>5n}     {symb:>3s}   {masses[iatom]:5.2f}',
+                  (3*'{:14.8f}').format(x, y, z))
+    if verbose is True:
+        print('')
+        if mol.cart is True:
+            print('Basis type: Cartesian')
+        else:
+            print('Basis type: Spherical')
+        print(f'Number of basis functions: {mol.nao_nr():5n}')
 
-    if mol.cart is True:
-        print('Basis type: Cartesian')
-    else:
-        print('Basis type: Spherical')
-    print(f'Number of basis functions: {mol.nao_nr():5n}')
     return mol, engs, mo_coeffs, occs
 
 
