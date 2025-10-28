@@ -15,14 +15,14 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
+from typing import Tuple
+
+import matplotlib.pyplot as plt
 import numpy as np
 import numpy.typing as npt
-import matplotlib.pyplot as plt
-
 from matplotlib.ticker import ScalarFormatter
 from pyscf.gto import mole
 from pyscf.tools import molden
-from typing import Tuple
 
 
 def get_nsubsh(l: int, is_sph=False) -> int:
