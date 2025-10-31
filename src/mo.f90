@@ -722,7 +722,7 @@ contains
   contains
 
     subroutine transform_cur_mo
-      use basis, only: sph2cart
+      use basis, only: cart2sph !, sph2cart
       use linalg,only: print_mat
 
       implicit none
@@ -749,7 +749,8 @@ contains
             ncart=get_nsubshells(l,is_cart=.true.)
             nsph=get_nsubshells(l,is_cart=.false.)
             ! Allocate the transformation matrix for this angular momentum number
-            call sph2cart(l,Tmat,analytic=l_analytic)
+            ! call sph2cart(l,Tmat,analytic=l_analytic) ! 28/10/2025 Pseudoinverse shennanigans -  does not work
+            call cart2sph(l,Tmat)
 
             do ish=1,nsh
                ! For this shell (angular momentum), there are a certain number of 'magnetic' subshells
@@ -758,7 +759,8 @@ contains
                icart2 = icart1 + (ncart-1)
 
                ! Transform orbitals
-               data%coeffs(icart1:icart2,imo) = matmul(Tmat,sphdata%coeffs(isph1:isph2,imo))
+               ! data%coeffs(icart1:icart2,imo) = matmul(Tmat,sphdata%coeffs(isph1:isph2,imo)) ! 28/10/2025 Pseudoinverse shennanigans -  does not work
+               data%coeffs(icart1:icart2,imo) = matmul(sphdata%coeffs(isph1:isph2,imo),Tmat)
 
                ! DEBUG Slicing+Transformation
                if (mo_iprint>=3) then
@@ -817,13 +819,20 @@ contains
     write(out_file,'(A)') ''
 100 format(A,": ",T25,I4)
 
+    ! Write out atomic contents
+    write(out_file,'(A)') 'ATOMS <iatom> <species> <coords in AU>'
+    do iatom=1,data%natoms
+       write(out_file,'(I5,5x,A2,4x,3F14.8)') iatom, data%species(iatom), data%cart_pos(:,iatom)
+    end do
+    write(out_file,'(A,/)') 'END_ATOMS'
+
     ! Write information about the number of GTOs and shells so we can determine the basis size.
-    write(out_file,'(A)') 'NGTOS <species> <ang. momentum label> <nfunctions>'
+    write(out_file,'(A)') 'NGTOS <iatom> <species> <ang. momentum label> <nfunctions>'
     do iatom=1,data%natoms
        do iangmom=1,maxshell
           nsh = data%nshell(iangmom,iatom)
           if (nsh==0) cycle ! Empty shell
-          write(out_file,'(1x,A2,1x,A1,3x,I5)') data%species(iatom),l_labels(iangmom:iangmom),nsh
+          write(out_file,'(I5,4x,A2,1x,A1,3x,I5)') iatom, data%species(iatom),l_labels(iangmom:iangmom),nsh
        end do
     end do
     write(out_file,'(A,/)') 'END_NGTOS'

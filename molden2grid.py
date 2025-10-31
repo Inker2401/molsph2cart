@@ -29,6 +29,8 @@ from matplotlib.ticker import ScalarFormatter
 from pyscf.gto import mole
 from pyscf.tools import molden
 
+VERBOSE = True
+
 
 def get_nsubsh(l: int, is_sph=False) -> int:
     """Calculate number of spherical angular momentum functions for a given l."""
@@ -143,44 +145,65 @@ def calc_grid_dens(mol: mole.Mole, mo_coeffs: npt.NDArray[np.float64],
     return rho_grid, nelec
 
 
-def _read_hippo_header(hippofile):
-    # Find the end of the header and then store header.
-    anglabels = ['s', 'p', 'd', 'f', 'g']
+def _extract_header(header: list[str], blockname: str, endblock: str = '') -> list[str]:
+    """
+    Extract contents of a section of the header.
 
-    natoms, nmo, nao = -1, -1, -1
-    maxshell = 0
-    in_ngto, in_gto = False, False
-    ngto_section = []
-    gto_section = []
+    The contents in the header should be indicated as follows:
+    blockname
+    <contents>
+    endblock
+    """
+
+    if endblock == '':
+        endblock = f'END_{blockname}'
+
+    contents = []
+    in_block, have_block, have_end = False, False, False
+    for line in header:
+        if line.startswith(blockname):
+            in_block = True
+            have_block = True
+            continue
+        elif line.startswith(endblock):
+            in_block = False
+            have_end = True
+            break
+        elif in_block is True:
+            contents.append(line)
+
+    if have_block is False:
+        raise IOError(f'Could not find {blockname} section in header.')
+    if have_end is False:
+        raise IOError(f'Missing {endblock} for {blockname} section.')
+
+    return contents
+
+
+def _read_hippo_header(hippofile: str) -> Tuple[int, int, int,
+                                                npt.NDArray[np.int64],
+                                                mole.Mole
+                                                ]:
+    """
+    Parse the header of a hippo input file.
+    """
+
+    header = []
     with open(hippofile, 'r', encoding='ascii') as f:
         for cur_line in f:
             line = cur_line.strip()
-            if line.startswith('Number of atoms:'):
-                natoms = int(line.split()[-1])
-            elif line.startswith('Number of MOs:'):
-                nmo = int(line.split()[-1])
-            elif line.startswith('Number of GTOs:'):
-                nao = int(line.split()[-1])
-            elif line.startswith('NGTOS'):
-                in_ngto = True
-                continue
-            elif line.startswith('END_NGTOS'):
-                in_ngto = False
-                continue
-            elif line.startswith('GTO'):
-                in_gto = True
-                continue
-            elif line.startswith('END_GTO'):
-                # Finished reading header.
-                in_gto = False
+            header.append(line)
+            if line.startswith('END_GTO'):
                 break
-            else:
-                if in_ngto:
-                    ngto_section.append(line)
-                    if anglabels.index(line.split()[1]) > maxshell:
-                        maxshell = anglabels.index(line.split()[1])
-                elif in_gto:
-                    gto_section.append(line)
+
+    natoms, nmo, nao = -1, -1, -1
+    for line in header:
+        if line.startswith('Number of atoms:'):
+            natoms = int(line.split()[-1])
+        elif line.startswith('Number of MOs:'):
+            nmo = int(line.split()[-1])
+        elif line.startswith('Number of GTOs:'):
+            nao = int(line.split()[-1])
 
     if natoms == -1:
         raise IOError(f'Missing number of atoms in header of {hippofile}')
@@ -189,36 +212,57 @@ def _read_hippo_header(hippofile):
     if nao == -1:
         raise IOError(f'Missing number of GTOs in header of {hippofile}')
 
-    # Read GTO section
-    nshells = np.zeros((natoms, maxshell+1), dtype=np.int32)
-    have_atom = ''
-    iatom = -1
-    for line in ngto_section:
-        cur_atom, anglbl, n = line.split()
-        cur_atom = cur_atom.strip()
-        if have_atom != cur_atom:
-            # New atom, increment counter
-            iatom += 1
-            have_atom = cur_atom
+    # Read ATOMS section
+    section = _extract_header(header, 'ATOMS')
+    if len(section) != natoms:
+        raise AssertionError(
+            f'Number of atoms in ATOMS section ({len(section)}) ' +
+            f'does not match expected number ({natoms}).'
+        )
+
+    species = np.empty(natoms, dtype='<U2')
+    pos_au = np.empty((natoms, 3))
+    for iatom, line in enumerate(section):
+        split_ln = line.split()
+        species[iatom] = split_ln[1]
+        pos_au[iatom, :] = np.array(split_ln[2:])
+
+    # Parse NGTO section to get number of shells for each atom.
+    section = _extract_header(header, 'NGTOS')
+
+    anglabels = ['s', 'p', 'd', 'f', 'g']
+    maxshell = 0
+    for line in section:
+        maxshell = max(maxshell, anglabels.index(line.split()[2]))
+    # Increment since we want to include endpoint
+    maxshell += 1
+
+    nshells = np.zeros((natoms, maxshell), dtype=np.int32)
+    for line in section:
+        iatom, cur_atom, anglbl, n = line.split()
+        iatom = int(iatom)-1
         l = anglabels.index(anglbl)
         nshells[iatom, l] = n
 
     # DEBUG Read header
-    # print(f'Number of atoms/MOs/GTOs: {natoms=} {nmo=} {nbasis=}')
+    # print(f'Number of atoms/MOs/GTOs: {natoms=} {nmo=} {nao=}')
     # print(f'Maximum angular momentum: {maxshell}')
     # print(f'Shell info: {nshells=}')
 
+    # Parse GTO section to get exponents and contraction weights.
+    section = _extract_header(header, 'GTO')
     max_f = np.max(nshells)
-    exps = np.zeros((natoms, maxshell+1, max_f))
-    coeffs = np.zeros((natoms, maxshell+1, max_f))
+    exps = np.zeros((natoms, maxshell, max_f))
+    coeffs = np.zeros((natoms, maxshell, max_f))
 
     cur_l = -1
     n, end = 0, 0
+
     for iatom in range(natoms):
         # Make sure to skip initial atom line
-        start = end + iatom + 1
+        start = end + 1
         end = start + np.sum(nshells[iatom]) * 2
-        for line in gto_section[start: end]:
+        for line in section[start: end]:
             if line.split()[0] in anglabels:
                 # Have shell label
                 l = anglabels.index(line.split()[0])
@@ -235,9 +279,10 @@ def _read_hippo_header(hippofile):
 
                 # Increment shell counter
                 n += 1
+        end += 1
 
     # Check that the number of (Cartesian) basis functions is correct.
-    ncart = [get_nsubsh(l) for l in range(maxshell+1)]
+    ncart = [get_nsubsh(l) for l in range(maxshell)]
     ncart = np.array(ncart, dtype=np.int32)
 
     ncount = 0
@@ -249,10 +294,37 @@ def _read_hippo_header(hippofile):
             'Number of read functions does not match GTO header'
         )
 
-    return natoms, nmo, nao, nshells, exps, coeffs
+    # Build molecule object containing atoms and basis set
+    atom_str = '; '.join([
+        f'{sp}{i+1} {p[0]} {p[1]} {p[2]}' for i, (sp, p) in enumerate(zip(species, pos_au))
+    ])
+
+    basis_dict = dict.fromkeys([f'{sp}{i+1}' for i, sp in enumerate(species)])
+    for iatom, sp in enumerate(species):
+        atom_basis = []
+        for l in range(maxshell):
+            for n in range(nshells[iatom, l]):
+                atom_basis.append(
+                    [l, [exps[iatom, l, n], coeffs[iatom, l, n]]])
+        basis_dict[f'{sp}{iatom+1}'] = atom_basis
+
+    mol = mole.Mole()
+    mol.atom = atom_str
+    mol.basis = basis_dict
+    mol.unit = 'B'
+    mol.cart = True  # Very important: Using Cartesian Gaussians!
+
+    mol.build()
+
+    # Check book-keeping has been done correctly for everything
+    assert mol.natm == natoms
+    assert mol.nao_nr() == nao
+
+    return natoms, nmo, nao, nshells, mol
 
 
-def read_hippo(hippofile: str) -> Tuple[npt.NDArray[np.float64],
+def read_hippo(hippofile: str) -> Tuple[mole.Mole,
+                                        npt.NDArray[np.float64],
                                         npt.NDArray[np.float64],
                                         npt.NDArray[np.float64]]:
     """Read data from hippo input file.
@@ -271,7 +343,7 @@ def read_hippo(hippofile: str) -> Tuple[npt.NDArray[np.float64],
     occs: npt.NDArray
         occupancies of molecular orbitals
     """
-    natoms, nmo, nao, nshells, exps, coeffs = _read_hippo_header(hippofile)
+    natoms, nmo, nao, nshells, mol = _read_hippo_header(hippofile)
 
     # Read the molecular orbitals
     in_header = False
@@ -308,7 +380,7 @@ def read_hippo(hippofile: str) -> Tuple[npt.NDArray[np.float64],
                 x = float(x)
                 mo_coeffs[iao, imo] = x
 
-    return engs, mo_coeffs, occs
+    return mol, engs, mo_coeffs, occs
 
 
 if __name__ == '__main__':
@@ -376,15 +448,14 @@ if __name__ == '__main__':
                 f'Could not open {label} file: {filename}'
             ) from exc
 
-    sph_mol, sph_engs, sph_coeffs, sph_occs = read_molden(sph_file)
+    sph_mol, sph_engs, sph_coeffs, sph_occs = read_molden(sph_file,
+                                                          verbose=VERBOSE)
     print('')
-    cart_mol, cart_engs, cart_coeffs, cart_occs = read_molden(cart_file)
-    hippo_engs, hippo_coeffs, hippo_occs = read_hippo(hippo_file)
+    # 30/10/2025: Not needed anymore since we obtain this from the hippo file.
+    # Only need basis set information from this.
+    # cart_mol, *_ = read_molden(cart_file, verbose=VERBOSE)
 
-    if not (sph_engs == cart_engs).all():
-        raise AssertionError('MOs have energies differ in bases')
-    if not (sph_occs == cart_occs).all():
-        raise AssertionError('MOs have occupancies differ in bases')
+    cart_mol, hippo_engs, hippo_coeffs, hippo_occs = read_hippo(hippo_file)
     if not (sph_engs == hippo_engs).all():
         raise AssertionError('Hippo MOs have different energies')
     if not (sph_occs == hippo_occs).all():
@@ -397,8 +468,6 @@ if __name__ == '__main__':
 
     rho_sph, ne_sph = calc_grid_dens(
         sph_mol, sph_coeffs, sph_occs, coords)
-    rho_cart, ne_cart = calc_grid_dens(
-        cart_mol, cart_coeffs, cart_occs, coords)
     rho_hippo, ne_hippo = calc_grid_dens(
         cart_mol, hippo_coeffs, hippo_occs, coords)
 
@@ -408,8 +477,7 @@ if __name__ == '__main__':
     #         f.write(lbl+'\n')
 
     print(f'Number of electrons (Sph.):  {ne_sph:20.10f}')
-    print(f'Number of electrons (Cart.): {ne_cart:20.10f}')
-    print(f'Number of electrons (Hippo): {ne_hippo:20.10f}')
+    print(f'Number of electrons (Cart):  {ne_hippo:20.10f}')
 
     fig, axs = plt.subplots(2, 1, sharex=True)
     fig.supxlabel(r'$z$')
@@ -418,11 +486,9 @@ if __name__ == '__main__':
         r'$\rho_\mathrm{cart}(\mathbf{r}) - \rho_\mathrm{sph}(\mathbf{r})$'
     )
     axs[0].plot(z, rho_sph, 'b-', label='sph. GTOs')
-    axs[0].plot(z, rho_cart, 'r--', label='cart. GTOs')
-    axs[0].plot(z, rho_hippo, c='purple', ls='--', label='Hippo GTOs')
+    axs[0].plot(z, rho_hippo, c='red', ls='--', label='cart. GTOs')
     plt.suptitle('LiH spherical vs Cartesian GTOs')
-    axs[1].plot(z, rho_cart-rho_sph, 'r--')
-    axs[1].plot(z, rho_hippo-rho_sph, c='purple', ls='--')
+    axs[1].plot(z, rho_hippo-rho_sph, c='red', ls='--')
 
     tickfmt = ScalarFormatter(useMathText=True)
     tickfmt.set_powerlimits((-2, 2))
