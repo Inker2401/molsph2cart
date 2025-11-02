@@ -244,31 +244,20 @@ Below we give the Python code to accomplish this using \textsc{PySCF}:
 
 \clearpage
 \section{Transformation from Spherical to Cartesian}
-\subsection{Notation and Conventions}
-In this section, we give the transformation matrices for each angular momentum. In particular, we use real-spherical harmonics as defined in the
-\href{https://en.wikipedia.org/wiki/Table_of_spherical_harmonics#Real_spherical_harmonics}{\textcolor{blue}{Wikpedia article}}
+Suppose we have a set of coefficients for each GTO in spherical and Cartesian representations, denoted by column vectors $\mathbf{c}_\mathrm{sph}^l$ and $\mathbf{c}_\mathrm{cart}^l$ respectively. We thus have the transformation matrix $\mathcal{T}_l$ that transforms from spherical to Cartesian such that
+\begin{equation}
+    \mathbf{c}_\mathrm{cart}^l = \mathcal{T}_l\mathbf{c}_\mathrm{sph}^l.
+\end{equation}
+Alternatively, we note that we can take the transpose of both sides of the previous equation such that
+\begin{equation}
+    \mathbf{c}_\mathrm{cart}^{l,T} =
+    \mathbf{c}_\mathrm{sph}^{l,T} \mathcal{T}_l^T.
+    \label{eq:trans_actual}
+\end{equation}
+The reason for this (initially weird) choice is due to the fact that $\mathcal{T}_l^T $ is a matrix whose rows gives the coefficients of the corresponding spherical harmonic in terms of Cartesian basis functions.
+This also makes it particularly easy to program up, especially with a judicious choice of orbital ordering\footnote{If Cartesian orbitals are ordered `alphabetically', i.e. $x^4=\texttt{xxxx}$ precedes $x^4y=\texttt{xxxy}$, Sympy will return expressions in the same order, thereby effectively allowing automatic generation of the matrices.}.
 
-When writing transformations matrices for a change of basis, there is also an implicit ordering of the order of basis functions. We will adopt the convention of the MOLDEN file which
-\begin{itemize}
-    \item mirrored ordering for spherical harmonics, i.e. $m=0$ first followed, by alternating order of $m$, i.e. $m=+1,-1,+2,-2,\ldots$ and so on.
-    \item Cartesian ordering is based on symmetry and can be found  \href{https://www.theochem.ru.nl/molden/molden_format.html}{\textcolor{blue}{documentation}} for the MOLDEN file format.
-\end{itemize}
-For clarity, we will provide these for a given $l$ for Carteisan and spherical as column vectors $\ccar^;$ and $\csph^l$ respectively.
-Spherical basis function will be given in the format $l_\mathrm{label}$ assuming there is one, e.g. $p_x$ and/or in spherical harmoncs $Y_{lm}$ for orbital angular moment $l$ and magnetic quantum number $m$, while Cartesian functions will use the form $x^{l_x}y^{l_y}z^{l_z}$ where if any $l_i=0$, that respective component will be omitted as it is equal to unity.
-\begin{center}
-    \textbf{The order used in a MOLDEN file, which we will also adopt, (naturally) differs from the output of \textsc{GAMESS}. }
-\end{center}
-
-The matrix denoting the transformation from Cartesian to spherical will be denoted $T_l$, and the transformation (the pseudoinverse, see appendix \ref{appendix:pseudoinverse}) from spherical to Cartesian $T_l^+$ such that
-\begin{align}
-    \csph = T_l\ccar^l, \quad \ccar = T_l^+\csph^l
-\end{align}
-In large matrices for $l\geq 2$, zero entries will be denoted by dot ($\cdot$).
-
-\subsubsection*{Alternative Method for Spherical to Cartesian}
-While the above works in principle, SVD can be subject to some numerical issues when the eigenvalues of the matrix. An alternative way, which only requires the matrix $T_l$ (and not its pseudoinverse) ican be done as follows.
-
-We will highlight this for $l=2$ which gives the real spherical harmonics
+To see, consider the case of $l=2$. The real spherical harmonics are
 \begin{align}
     Y_{2,-2}&=d_{xy}={\frac {1}{2}}{\sqrt {\frac {15}{\pi }}}\cdot {\frac {xy}{r^{2}}}={\frac {1}{4}}{\sqrt {\frac {15}{\pi }}}\sin ^{2}(\theta )\sin(2\varphi )
     \\
@@ -280,59 +269,36 @@ We will highlight this for $l=2$ which gives the real spherical harmonics
     \\
     Y_{2,2}&=d_{x^{2}-y^{2}}={\frac {1}{4}}{\sqrt {\frac {15}{\pi }}}\cdot {\frac {x^{2}-y^{2}}{r^{2}}}
 \end{align}
-In the previous discussion, this mapping has the matrix representation
-\begin{equation*}
-   \mat{d_{z^2}; d_{xz}; d_{yz} ; d_{x^2-y^2} ; d_{xy}}
+As a matrix we can write this as
+\begin{equation}
+    \mat{x^2; y^2; z^2; xy; xz ; yz}^T
     =
-    \frac{1}{2}\sqrt{\frac{15}{\pi}}
-    \underbrace{\mat{
-        -1/\sqrt{3}, -1/\sqrt{3}, 2/\sqrt{3}, 0, 0, 0;
-        0, 0, 0, 0, 1, 0;
-        0, 0, 0, 0, 0, 1;
-        1/2, 1/2, 0, 0, 0, 0;
-        0, 0, 0, 1, 0, 0
-    }}_{T_l}
-    \mat{x^2; y^2; z^2; xy; xz ; yz}
-\end{equation*}
-where the vectors give the coefficients of each GTO. To go in reverse, we recognise this as a least-squares problem and thus find the pseudoinverse $T_l^+$.
-Alternatively, we can instead realise that
-\begin{equation*}
-    \mat{x^2; y^2; z^2; xy; xz ; yz}
-    =
-    \mat{d_{z^2}, d_{xz}, d_{yz}, d_{x^2-y^2}, d_{xy}}
-    \frac{1}{2}\sqrt{\frac{15}{\pi}}
+    \frac{1}{2}\sqrt{\frac{15}{\pi}}\mat{d_{z^2}; d_{xz}; d_{yz}; d_{x^2-y^2}; d_{xy}}^T
+    %
     \mat{
         -1/\sqrt{3}, -1/\sqrt{3}, 2/\sqrt{3}, 0, 0, 0;
         0, 0, 0, 0, 1, 0;
         0, 0, 0, 0, 0, 1;
         1/2, 1/2, 0, 0, 0, 0;
         0, 0, 0, 1, 0, 0
-    }
-\end{equation*}
-
-Hence, we have
-\begin{equation}
-    \textup{c}_\mathrm{cart}^l = \textup{c}_\mathrm{sph}^{l,\textup{T}} T_l.
+    }.
 \end{equation}
 
-\subsection{Coefficients and Normalisation}
-Note that some programs adopt a normalisation convention on the input for the contraction coefficients $\ccar^{l=0,1}$ for the $s$ and $p$ shells where the additional normalisation factor is not included in Cartesian coordinates.
-Therefore, the coefficients will be identical for both CGTOs and SGTOs.
-In these instances and the transformation matrix is the identity matrix.
 \begin{center}
-    \textcolor{red}{\textbf{Note the transformation matrices given yield un-normalised GTOs}}
+\textbf{We will thus transform according to Eq.~\eqref{eq:trans_actual} and provide everything in terms of the transpose of quantities, with coefficients given as \textit{row} vectors}
+$\ccar^l = \mathbf{c}_\mathrm{cart}^{l,T}, \csph^l = \mathbf{c}_\mathrm{sph}^{l,T}$ and $T_l = \mathcal{T}_l^T$
 \end{center}
 
-The transformation matrices give us the coefficients for an un-normalised GTO  expansion, that is to say, our molecular orbitals are written in the form
+\subsection{Normalisation for Coefficients and Overlap Matrix}
+Transforming according to Eq.~\eqref{eq:trans_actual} gives \textit{un-normalised} Cartesian GTOs and thus we will need to normalise them. Correspondingly, the coefficients for each GTO reflect this such that our molecular orbitals are
 \begin{equation}
-    \psi_i(\vec{r}) = \sum_\mu c_{i\mu}^\mathrm{unnorm} \chi^\mathrm{unnorm}_\mu(\vec{r})
+    \psi_i(\vec{r}) = \sum_\mu c_{i\mu}^\mathrm{unnorm} \chi^\mathrm{unnorm}_\mu(\vec{r}).
 \end{equation}
-When reading a \texttt{MOLDEN} file, the orbitals should always be normalised and likewise \textsc{GAMESS} and \textsc{hippo} expect normalised GTOs, such that the diagonals of the overlap, that is to say the \textit{norm} of each GTO should be 1, $S_{\mu\mu}=1$.
+On the other hand, when reading a \texttt{MOLDEN} file, the orbitals should always be normalised and likewise \textsc{GAMESS} and \textsc{hippo} expect normalised GTOs, such that the diagonals of the overlap, that is to say the \textit{norm} of each GTO should be 1, $S_{\mu\mu}=1$.
 
 Writing our normalised GTOs of the form
 $\chi_\mu(\vec{r}) = N_\mu {\chi}^\mathrm{unnorm}_\mu(\vec{r})$
-and given the set of un-normalised coefficients, we obtain thus
-
+and given the set of un-normalised coefficients $c^\mathrm{unnorm}_{i\mu}$, we obtain thus
 \begin{equation}
     \psi_i(\vec{r})
     =
@@ -340,14 +306,14 @@ and given the set of un-normalised coefficients, we obtain thus
     =
     \sum_\mu \frac{c_{i\mu}^\mathrm{unnorm}}{N_\mu} N_\mu \chi_\mu^\mathrm{unnorm}(\vec{r})
     =
-    \sum_\mu c_{i\mu} N_\mu \chi_\mu(\vec{r})
+    \sum_\mu c_{i\mu} N_\mu \chi_\mu(\vec{r}),
 \end{equation}
 where we identify upon using Eq.\eqref{eq:overlp_diag}
 \begin{equation}
-    c_{i\mu} = \frac{c_{i\mu}^\mathrm{unnorm}}{N_\mu} = c_{i\mu}^\mathrm{unnorm}{\sqrt{S_{\mu\mu}^\mathrm{unnorm}}}.
+    c_{i\mu} = \frac{c_{i\mu}^\mathrm{unnorm}}{N_\mu} = c_{i\mu}^\mathrm{unnorm}{\sqrt{S_{\mu\mu}^\mathrm{unnorm}}},
     \label{eq:scale_coeffs}
 \end{equation}
-where $S_{\mu\nu}^\mathrm{unnorm}$ is the un-normalised overlap from PySCF.
+where $S_{\mu\nu}^\mathrm{unnorm}$ is the un-normalised overlap.
 As a sanity check, the two overlaps are related by
 \begin{equation}
     S_{\mu\nu} =
@@ -364,89 +330,60 @@ Note that the normalisation constants have different indices since each Gaussian
 
 When preparing the file for \textsc{GAMESS} or an actual \texttt{MOLDEN} file, it is \textit{vital that we scale our transformed (but unnormalised!) coefficients by $\sqrt{S_{\mu\mu}^\mathrm{unnorm}}$} per Eq.\eqref{eq:scale_coeffs}.
 
+Note that some programs adopt a normalisation convention for their Cartesian basis sets where the $s$ and $p$ shells are normalised but higher $l$ shells are not, notably PySCF.
+Therefore, the coefficients will be identical for both CGTOs and SGTOs.
+and the transformation matrix is just the identity matrix (but not for higher shells).
+
+
+\subsection{Basis Set Orderings}
+Throughout this section, we use real-spherical harmonics as defined in the
+\href{https://en.wikipedia.org/wiki/Table_of_spherical_harmonics#Real_spherical_harmonics}{\textcolor{blue}{Wikpedia article}} with the Condon-Shortley phase.
+%
+When writing transformations matrices for a change of basis, there is also an implicit ordering of the order of basis functions. We will adopt the convention of the MOLDEN file which uses
+\begin{itemize}
+    \item mirrored ordering for spherical harmonics, i.e. $m=0$ first followed, by alternating order of $m$, i.e. $m=+1,-1,+2,-2,\ldots$ and so on.
+    \item Cartesian ordering is based on symmetry and can be found  \href{https://www.theochem.ru.nl/molden/molden_format.html}{\textcolor{blue}{documentation}} for the MOLDEN file format. For $l\geq 5$, the file format makes no specifciation and we will adopt the order used in PySCF instead.
+\end{itemize}
+For clarity, we will provide these for a given $l$ for Cartesian and spherical functions in row vectors $\ccar^l$ and $\csph^l$ respectively.
+Spherical basis functions will be given in the format $l_\mathrm{label}$ assuming there is one, e.g. $p_x$ and/or in spherical harmonics $Y_{lm}$ for orbital angular momentum $l$ and magnetic quantum number $m$, while Cartesian functions will use the form $x^{l_x}y^{l_y}z^{l_z}$ where if any $l_i=0$, that respective component will be omitted as it is equal to unity.
+\begin{center}
+    \textbf{The order used in a MOLDEN file, which we will also adopt, (naturally) differs from the output of \textsc{GAMESS}. }
+\end{center}
+
+In large matrices for $l\geq 2$, zero entries will be denoted by dot ($\cdot$).
+
+\clearpage
 
 \subsection{Transformation Matrices}
 \begin{center}
-    \textcolor{red}{\textbf{The convention adopted for these transformations is that of PySCF using un-normalised GTOs and not GAMESS}}
+    \textcolor{red}{\textbf{The convention adopted for these transformations uses un-normalised GTOs (GAMESS requires normalised!)}}
 \end{center}
 \subsubsection{$l=0$}
 For the $s$ shell ($l=0$), there is only one spherical harmonic
-$$Y_{00} = s = \frac{1}{\sqrt{4\pi}}$$
-and the transformation is trivial as the $s$ states are the same in Cartesian and Gaussians bar the above constant when going from Cartesian to spherical.
-\begin{equation}
-    T=\frac{1}{\sqrt{4\pi}}, \quad T^{-1}(=T^+)={\sqrt{4\pi}}
-\end{equation}
+$$Y_{00} = s = \frac{1}{\sqrt{4\pi}},$$
+and the transformation is trivial as the $s$ states are the  same in both SGTOs and CGTOs.
 
 \subsubsection{$l=1$}
 For the $p$ shell $(l=1)$, $\nsph=\ncar=3$. Unlike the higher shells, the $p$ orbital \textit{appears}\footnote{Based on \textsc{GAMESS} output.} to adopt the order where $Y_{1,1}=p_x$ appears first rather than the `expected' $Y_{1,0}=p_z$ followed by $Y_{1,1}=p_x$ and then $Y_{1,-1}=p_y$.
 \begin{equation}
     \csph^{l=1} =
     \mat{
-        p_x ; p_y ; p_z
+        p_x p_y p_z
     }
     =
     \mat{
-        Y_{1,1} ; Y_{1,-1} ; Y_{1,0}
+        Y_{1,1}  Y_{1,-1}  Y_{1,0}
     },
-    \quad
+\end{equation}
+\begin{equation}
     \ccar^{l=1}
     =
-    \mat{x ; y ; z}
+    \mat{x , y , z}.
 \end{equation}
+These are likewise idenitical between SGTOs and CGTOs.
 
-The transformation matrices are
-\begin{align}
-    T_{l=1} &= \sqrt{\frac{3}{4\pi}}
-    \mat{
-    1, 0, 0;
-    0, 1, 0;
-    0, 0, 1;
-    }
-    \\
-    (T^{-1}=)T_{l=1}^+ &= \sqrt{\frac{4\pi}{3}}
-    \mat{
-    1, 0, 0;
-    0, 1, 0;
-    0, 0, 1;
-    }
-\end{align}
-
+\clearpage
 \subsubsection{$l=2$}
-% For the $d$ shell $(l=2)$, $\nsph=5, \ncar=6$
-% \begin{equation}
-%     \csph^{l=2}
-%     =
-%     \mat{d_{xy}; d_{yz}; d_{z^2} ; d_{xz} ; d_{x^2-y^2}}
-%     =
-%     \mat{Y_{2,-2}; Y_{2,-1}; Y_{2,0}; Y_{2,1}; Y_{2,2}}
-%     ,
-%     \quad
-%     \ccar^{l=2}
-%     \mat{x^2; y^2; z^2; xy; xz ; yz}
-% \end{equation}
-% \begin{align}
-%     T_{l=2} &= \sqrt{\frac{15}{4\pi}}
-%     \mat{
-%         0,0,0,1,0,0;
-%         0,0,0,0,0,1;
-%         -\kappa/2, -\kappa/2, \kappa, 0,0,0;
-%         0,0,0,0,1,0;
-%         1/2, -1/2, 0, 0,0,0
-%     }\\
-%     T_{l=2}^+
-%     &=
-%     \sqrt{\frac{4\pi}{15}}
-%     \mat{
-%         0,0,-\kappa,0,1;
-%         0,0,-\kappa,0,-1;
-%         0,0,2\kappa,0,0;
-%         1,0,0,0,0;
-%         0,0,0,1,0;
-%         0,1,0,0,0
-%     }
-% \end{align}
-% where $\kappa=1/\sqrt{3}$.
-
 For the $d$ shell ($l=2$), $n_\mathrm{sph}=5, n_\mathrm{cart}=6$
 \begin{equation}
     \begin{aligned}Y_{2,-2}&=d_{xy}
@@ -470,13 +407,14 @@ For the $d$ shell ($l=2$), $n_\mathrm{sph}=5, n_\mathrm{cart}=6$
 \begin{equation}
     \csph^{l=2}
     =
-    \mat{d_{z^2}; d_{xz}; d_{yz} ; d_{x^2-y^2} ; d_{xy}}
+    \mat{d_{z^2} d_{xz} d_{yz} d_{x^2-y^2}  d_{xy}}
     =
-    \mat{Y_{2,0}; Y_{2,1}; Y_{2,-1}; Y_{2,2}; Y_{2,-2}}
-    ,
-    \quad
+    \mat{Y_{2,0} Y_{2,1} Y_{2,-1} Y_{2,2} Y_{2,-2}}
+\end{equation}
+\begin{equation}
     \ccar^{l=2}
-    \mat{x^2; y^2; z^2; xy; xz ; yz}
+    =
+    \mat{x^2 y^2 z^2 xy xz  yz}
 \end{equation}
 
 \begin{align}
@@ -506,8 +444,7 @@ where $\kappa=\sqrt{3}$.
 
 \clearpage
 \subsubsection{$l=3$}
-For the $f$ shell $(l=3)$, $\nsph=7, \ncar=10$. Note the numbers in red in the matrix below are not actual entries, they are merely intended to help the reader count.
-
+For the $f$ shell $(l=3)$, $\nsph=7, \ncar=10$.
 \begin{equation}
 \begin{aligned}
     Y_{3,-3}&=f_{y(3x^{2}-y^{2})}={\frac {1}{4}}{\sqrt {\frac {35}{2\pi }}}\cdot {\frac {y\left(3x^{2}-y^{2}\right)}{r^{3}}}
@@ -527,6 +464,7 @@ For the $f$ shell $(l=3)$, $\nsph=7, \ncar=10$. Note the numbers in red in the m
 \end{equation}
 
 \clearpage
+Note the numbers in red in the matrix below are not actual entries, they are merely intended to help the reader count.
 \begin{equation}
     \csph^{l=3}
     =
@@ -534,16 +472,16 @@ For the $f$ shell $(l=3)$, $\nsph=7, \ncar=10$. Note the numbers in red in the m
         f_{z^3}; f_{xz^2}; f_{yz^2};
         f_{z(x^2-y^2)}; f_{xyz};
         f_{x(x^2-3y^2)}; f_{y(x^2-3y^2)}
-    }
+    }^T
     =\mat{Y_{3,0}, \color{red}1; Y_{3,1}, \color{red}2; Y_{3,-1}, \color{red}3; Y_{3,2}, \color{red}4; Y_{3,-2}, \color{red}5; Y_{3,3}, \color{red}6; Y_{3,-3}, \color{red}7
-    }
+    }^T
     \quad
     \ccar^{l=3}
     =
     \mat{
         x^3, \color{red}1; y^3, \color{red}2 ; z^3, \color{red}3; xy^2, \color{red}4; x^2y, \color{red}5;
         x^2z, \color{red}6; xz^2, \color{red}7; yz^2, \color{red}8; y^2z, \color{red}9; xyz, \color{red}10
-    }
+    }^T
 \end{equation}
 
 \begin{align}
@@ -617,40 +555,17 @@ For the $g$ shell $(l=4)$, $\nsph=9, \ncar=15$. Due to the fact that the transfo
 \begin{equation}
     \csph^{l=4}
     =
-    \mat{Y_{4,0}; Y_{4,1}; Y_{4,-1}; Y_{4,2}; Y_{4,-2}; Y_{4,3}; Y_{4,-3}; Y_{4,4}; Y_{4,-4}}
-    \quad
+    \mat{Y_{4,0}, Y_{4,1}, Y_{4,-1}, Y_{4,2}, Y_{4,-2}, Y_{4,3}, Y_{4,-3}, Y_{4,4}, Y_{4,-4}}
+\end{equation}
+\begin{equation}
     \ccar^{l=4}
     =
-    \mat{
-    x^4 ; y^4 ; z^4 ;
-    x^3y ; x^3z ; xy^3;
-    y^3z ; xz^3 ; yz^3;
-    x^2y^2; x^2z^2; y^2z^2;
-    x^2yz; xy^2z ; xyz^2
-    }
-    \color{red}{
-    \begin{array}{c}
-    1\\
-    2\\
-    3\\
-    4\\
-    5\\
-    6\\
-    7\\
-    8\\
-    9\\
-    10\\
-    11\\
-    12\\
-    13\\
-    14\\
-    15
-    \end{array}
-    }
-    \color{black}
+   \mat{
+    \color{red}{1}, \color{red}{2}, \color{red}{3}, \color{red}{4}, \color{red}{5}, \color{red}{6}, \color{red}{7}, \color{red}{8}, \color{red}{9}, \color{red}{10}, \color{red}{11}, \color{red}{12}, \color{red}{13}, \color{red}{14}, \color{red}{15};
+    x^4, y^4, z^4, x^3y, x^3z, xy^3, y^3z, xz^3, yz^3, x^2y^2, x^2z^2, y^2z^2, x^2yz, xy^2z, xyz^2
+}
 \end{equation}
 
-The non-zero entries $T_{l}^{ij}$ in the $i$th row (spherical function) and $j$th column (Cartesian function) for the transformation matrices are\footnote{The issue with pseudoinverses mean we do not provide a $T_l^{+,ij}$ here.}
 \begin{equation}
     \begin{aligned}
         Y_{4,0} &= %\frac{3}{16}\sqrt{\frac{1}{\pi}} \frac{35z^4-30z^2r^2+3r^4}{r^4}
@@ -688,7 +603,7 @@ The non-zero entries $T_{l}^{ij}$ in the $i$th row (spherical function) and $j$t
         \frac{3}{16}\sqrt{\frac{35}{\pi}}\,\frac{x^4+y^4-6x^2y^2}{r^4}
         \\
         Y_{4,-4} &= %\frac{3}{4} \sqrt{\frac{35}{\pi}}
-        \frac{xy(x^2-y^2)}{r^4}
+        %\frac{xy(x^2-y^2)}{r^4}
         %=
         \frac{3}{4} \sqrt{\frac{35}{\pi}}
         \frac{x^3y-xy^3}{r^4}
@@ -699,15 +614,15 @@ The non-zero entries $T_{l}^{ij}$ in the $i$th row (spherical function) and $j$t
 For the $h$ shell $(l=5)$, we have $n_\mathrm{sph}=11$, $n_\mathrm{cart}=21$.
 \begin{equation}
     c_\mathrm{sph}^{l=5} =
-    \mat{Y_{5,0}, Y_{5,1}, Y_{5,-1}, Y_{5,2}, Y_{5,-2}, Y_{5,3}, Y_{5,-3}, Y_{5,4}, Y_{5,-4}}^T
+    \mat{Y_{5,0}, Y_{5,1}, Y_{5,-1}, Y_{5,2}, Y_{5,-2}, Y_{5,3}, Y_{5,-3}, Y_{5,4}, Y_{5,-4}}
 \end{equation}
-Note that beyond $l=4$, the Molden does not make any specification for the order of Cartesian functions so we will use PySCF order\footnote{Reason is this is alphabetical, which made things easy to copy to code from scipy!} (note the line break below is for space-saving reasons\footnote{Mathematicians, don't attack me.}, it is still a vector!).
+Note that beyond $l=4$, the Molden does not make any specification for the order of Cartesian functions so we will use PySCF order\footnote{Reason is this is alphabetical, which made things easy to copy to code from Sympy!} (note the line break below is for space-saving reasons\footnote{Mathematicians, don't attack me.}, it is still a row vector!).
 \begin{equation}
     c_\mathrm{cart}^{l=5}=
     \mat{
     x^{5},x^{4}y,x^{4}z,x^{3}y^{2},x^{3}yz,x^{3}z^{2},x^{2}y^{3},x^{2}y^{2}z,x^{2}yz^{2},x^{2}z^{3};
     xy^{4},xy^{3}z,xy^{2}z^{2},xyz^{3},xz^{4},y^{5},y^{4}z,y^{3}z^{2},y^{2}z^{3},yz^{4},z^{5}
-    }^T
+    }
 \end{equation}
 The relevant spherical harmonics are
 \begin{equation}
@@ -756,43 +671,6 @@ The relevant spherical harmonics are
         \frac{3}{32}\sqrt{\frac{154}{\pi}}
         \frac{5x^{4}y - 10x^{2}y^{3} + y^{5}}{r^5}
     \end{aligned}
-\end{equation}
-\appendix
-\section{Pseudoinverses}\label{appendix:pseudoinverse}
-Note that in general, the transformation matrices are not square as the number of Cartesian functions $\ncar$ and number of spherical functions $\nsph$ are not the same for a given $l$.
-Likewise, finding the inverse transformation involves the calculation of the pseudo-inverse of the matrix since it is not square.
-This can be done using the Moore-Penrose inverse (implemented in Numpy with \texttt{np.linalg.pinv}).
-
-Alternatively, in Fortran, \textsc{LAPACK} does not have a single-call for this, but it can be readily constructed as follwos:
-\begin{enumerate}
-    \item Given a real $T$ of size $\nsph\times \ncar$, singular value decomposition (SVD) gives the
-    $$T=U\Sigma V^T$$
-    where
-    $U$ is an $\nsph\times \ncar$ real orthogonal matrix, $\Sigma$ is an $\nsph\times \ncar$ matrix with non-negative real numbers on the diagonal and $V$ is an $\ncar\times \ncar$ real orthogonal matrix.
-
-    \item The pseudoinverse is
-    $$T^+ = V\Sigma^+U^T$$
-    where the diagonal entries are
-    \begin{equation*}
-        \Sigma_{ii}^+=
-        \begin{cases}
-            1/\Sigma_{ii}, &\text{if }\Sigma_{ii}\neq 0 \\
-            0 &\text{if } \Sigma_{ii} =0
-        \end{cases}
-    \end{equation*}
-    In practice, a tolerance is used where we take the reciprocal of the entries only if $|\Sigma_{ii}| > \epsilon$
-
-    Note the pseudoinverse has dimensions of $m\times n$
-    \item The resulting matrix solves the least-squares problem, that is to say if
-    $T\ccar = \csph$, then
-    the solution $\ccar = T^+ \csph$.
-\end{enumerate}
-
-SVD can be performed using several \textsc{LAPACK} routines depending on whether the matrix is real or complex, or if it is sparse; for our purposes, we will use the \href{https://netlib.org/lapack/explore-html//d1/d7f/group__gesvd_gac6bd5d4e645049e49bb70691180abf07.html}{\texttt{\textcolor{blue}{dgesvd}}} routine.
-
-A very important thing to bear in mind is that \textbf{the pseudoinverse does not act like a normal inverse.} Instead, one has
-\begin{equation}
-    A^+ A A^+ = A^+, \quad A A^+ A = A
 \end{equation}
 
 \end{document}
