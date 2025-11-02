@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """
 Read the molecular orbitals expanded in a GTO basis set and write the density on a grid.
 This is primarily intended to check the transformation between spherical and Cartesian

@@ -1,7 +1,9 @@
+#!/usr/bin/env python3
 """
 Auxilliary script to write overlap from PySCF
 for molsph2cart.
 """
+import argparse
 from collections import defaultdict, Counter
 
 import numpy as np
@@ -195,9 +197,30 @@ def write_overlp_diag(filename: str,
 #     print('Obtained: ', *pyscf_cart_order[l][indx])
 #     print(' ')
 
+parser = argparse.ArgumentParser(
+    description='Write the diagonal of overlap matrix for un-normalised Cartesian GTOs.',
+    prog='write_overlap.py',
+    usage='%(prog)s <molden_file>'
+)
+
+parser.add_argument(
+    'molden_file',
+    type=str,
+    help='MOLDEN containing molecular orbitals in spherical GTOs',
+    nargs='?'
+)
+
+parser.add_argument(
+    '--write-full',
+    action='store_true',
+    help='Write full normalised overlap matrix in GAMESS style format.'
+)
+
+args = parser.parse_args()
+molden_file = args.molden_file
+write_overlp_file = args.write_full
 
 # Read molden to get basis sets and atomic positions
-molden_file = 'MOLDEN_LiH_01.59_cc-pvtz-decon'
 mol, *_ = molden.load(molden_file)
 
 if mol.cart is False:
@@ -219,17 +242,20 @@ print('Number of basis functions: ', overlp.shape[0])
 write_overlp_diag(molden_file+'.norm', norm, ao_lbls)
 print('Overlap diagonal written to: ', molden_file+'.norm')
 
-# In PYSCF, un-normalised Cartesians are used.
-# When reading from the Molden file, PySCF divides the coefficients
-# by the square root of the norm to make these un-normalised.
-# Write the overlap in GAMESS style, making sure to normalise the overlap
-# appropriately as a result.
-# See discussion at: https://github.com/pyscf/pyscf/discussions/3027
-overlp_norm = np.einsum('ij,i,j->ij', overlp, 1/np.sqrt(norm), 1/np.sqrt(norm))
+if write_overlp_file is True:
+    # In PYSCF, un-normalised Cartesians are used.
+    # When reading from the Molden file, PySCF divides the coefficients
+    # by the square root of the norm to make these un-normalised.
+    # Write the overlap in GAMESS style, making sure to normalise the overlap
+    # appropriately as a result.
+    # See discussion at: https://github.com/pyscf/pyscf/discussions/3027
+    overlp_norm = np.einsum('ij,i,j->ij', overlp, 1/np.sqrt(norm),
+                            1/np.sqrt(norm))
 
-# Get sorting for GAMESS and then write overlap.
-mol_nsh = get_nshells(mol)
-sort_indx = sort_ao2gamess(mol_nsh, overlp.shape[0])
-write_overlap_gamess('overlap.txt', overlp_norm, ao_lbls, sort_indx,
-                     full_overlap=False)
-print('Normalised overlap written to overlap.txt')
+    # Get sorting for GAMESS and then write overlap.
+    mol_nsh = get_nshells(mol)
+    sort_indx = sort_ao2gamess(mol_nsh, overlp.shape[0])
+    ovlp_file = f'{molden_file}.ovlp'
+    write_overlap_gamess(ovlp_file, overlp_norm, ao_lbls, sort_indx,
+                         full_overlap=False)
+    print(f'Normalised overlap written to {ovlp_file}')
