@@ -627,17 +627,11 @@ contains
     end if
   end subroutine mo_copy
 
-  subroutine mo2cart(data,overlp_diag,analytic)
+  subroutine mo2cart(data,overlp_diag)
     !============================================================!
     ! Transforms the coefficients of the molecular orbitals from !
     ! a spherical to Carteisian GTO set. If the data is already  !
     ! in Cartesian format, then nothing occurs.                  !
-    !                                                            !
-    ! If analytic is false, then the inverse transform matrices  !
-    ! from spherical to Cartesian will be performed by finding   !
-    ! the Moore-Penrose (pseudo)inverse via singular value       !
-    ! decomposition (SVD) of the original Cartesian to spherical !
-    ! matrices.                                                  !
     !                                                            !
     ! The transformations currently used yield coefficients      !
     ! for un-normalised Cartesian GTOs. Thus, they are           !
@@ -661,16 +655,11 @@ contains
     implicit none
     type(mo_data),     intent(inout) :: data
     real(dp),          intent(in)    :: overlp_diag(:)
-    logical, optional, intent(in)    :: analytic
 
     type(mo_data) :: sphdata
-    logical :: l_analytic
     integer :: iatom,iangmom,imo,ierr
 
     if (data%is_cart) return ! already Cartesian
-
-    l_analytic=.true.
-    if (present(analytic))l_analytic=analytic
 
     ! Make a copy of the original data
     call mo_copy(data, sphdata)
@@ -723,7 +712,7 @@ contains
   contains
 
     subroutine trans_cur_mo_unnorm
-      use basis, only: cart2sph !, sph2cart !(not reliable)
+      use basis, only: cart2sph
       use linalg,only: print_mat
 
       implicit none
@@ -750,7 +739,6 @@ contains
             ncart=get_nsubshells(l,is_cart=.true.)
             nsph=get_nsubshells(l,is_cart=.false.)
             ! Allocate the transformation matrix for this angular momentum number
-            ! call sph2cart(l,Tmat,analytic=l_analytic) ! 28/10/2025 Pseudoinverse shennanigans -  does not work
             call cart2sph(l,Tmat)
 
             do ish=1,nsh
@@ -760,7 +748,6 @@ contains
                icart2 = icart1 + (ncart-1)
 
                ! Transform orbitals - NB: This gives the coefficients for un-normalised GTOs.
-               ! data%coeffs(icart1:icart2,imo) = matmul(Tmat,sphdata%coeffs(isph1:isph2,imo)) ! 28/10/2025 Pseudoinverse shennanigans -  does not work
                data%coeffs(icart1:icart2,imo) = matmul(sphdata%coeffs(isph1:isph2,imo),Tmat)
 
                ! DEBUG Slicing+Transformation
