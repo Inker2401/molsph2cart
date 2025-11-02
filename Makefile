@@ -62,7 +62,7 @@ export LATYPE
 
 ################### TARGETS #####################
 
-.PHONY: all default molsph2cart test prereq clean
+.PHONY: all default molsph2cart test prereq doc clean
 
 .DEFAULT_GOAL := molsph2cart
 
@@ -76,6 +76,9 @@ test: prereq
 
 prereq:
 	$(MAKE) -C src prereq
+
+doc:
+	$(MAKE) -C doc all
 
 clean:
 	$(MAKE) -C src clean && $(MAKE) -C test clean

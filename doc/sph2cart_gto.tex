@@ -1,0 +1,798 @@
+\documentclass[12pt,a4paper]{scrartcl}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\KOMAoptions{DIV=16}
+
+\usepackage[UKenglish]{babel}
+\usepackage{csquotes}
+\usepackage{xparse}
+\usepackage[dvipsnames]{xcolor}
+
+%\usepackage[style=numeric-comp]{biblatex}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{spalign}
+\usepackage{hyperref}
+
+%%%%% CODE FORMATTING %%%%%%%%
+\usepackage{listings}
+\definecolor{keywordcolor}{RGB}{138, 63, 106}
+\definecolor{stringcolor}{RGB}{142, 153, 87}
+\lstdefinestyle{darculalike}
+{
+basicstyle=\ttfamily\small,
+keywordstyle=\color{keywordcolor},
+commentstyle=\color{brown}\sffamily\itshape,
+identifierstyle=\color{blue},
+stringstyle=\color{stringcolor},
+frame=none,
+numbers=none
+}
+\lstdefinestyle{python}{showstringspaces=false,language=Python,style=darculalike}
+
+% Maths Macros
+\renewcommand{\vec}[1]{\mathbf{#1}}
+\newcommand{\intd}[1]{\mathrm{d}{\vec{#1}}}
+\newcommand\numberthis{\addtocounter{equation}{1}\tag{\theequation}}
+\newcommand{\mo}[1]{\psi_{#1}}
+\newcommand{\mor}[2]{\psi_{#1}(\vec{#2})}
+
+\newcommand{\nsph}{n_\mathrm{sph}}
+\newcommand{\ncar}{n_\mathrm{cart}}
+\newcommand{\csph}{\mathsf{c}_\mathrm{sph}}
+\newcommand{\ccar}{\mathsf{c}_\mathrm{cart}}
+\newcommand{\mat}[1]{\spalignmat{#1}}
+
+
+\setkomafont{subtitle}{\Large}
+\setkomafont{author}{\large}
+\setkomafont{date}{\large}
+\title{Basis Transformations for Gaussian-Type Orbitals}
+\subtitle{Making sense of a Headache}
+\author{Visagan Ravindran}
+\date{Updated: \today}
+
+\usepackage{subfiles}
+\begin{document}
+
+\maketitle
+
+\section{Introduction for the Solid-State Physicist}
+Within Kohn-Sham (KS) density functional theory (DFT), one has a non-interacting system with subject to an effective mean-field potential,
+the KS potential $v_s(\vec{r})$  giving rise to single-particle equations of the form (spin indices surpressed for brevity)
+\begin{equation}
+    \left(-\frac{1}{2}\nabla^2+v_s(\vec{r})\right)\mor{i}{r} = \varepsilon_i \mor{i}{r},
+\end{equation}
+where $\mor{i}{r}$ are the KS orbitals that yield the density (more specifically, a non-interacting density that is by definition identical to the interacting density)
+\begin{equation}
+    \rho(\vec{r}) = \sum_i^\mathrm{occ}|\mor{i}{r}|^2.
+\end{equation}
+
+In the case of HF, the single-particle orbitals $\mor{i}{r}$ and their energies do have a physical interpretation via Koopman's theorem (at least in a frozen orbital approximation) and thus they can be viewed as molecular orbitals (MOs).
+
+The manner in which we choose to represent the KS/HF orbitals and Hamiltonian (as well as possibly the local potential $v_s(\vec{r})$) in some \textit{basis}.
+The basis set of choice in solid-state calculations is typically plane waves, as they naturally can be constructed to respect the periodicity of the crystal, thus ensuring that the KS orbitals satisfy Bloch's theorem
+\begin{align}
+    \mor{i\vec{k}}{r} &= u_{i\vec{k}}(\vec{r}) e^{i\vec{k}\cdot\vec{r}},
+\end{align}
+where the function $u_{i\vec{k}}(\vec{r})$ is expanded in plane waves up to a cut-off kinetic energy $E_\mathrm{cut}$
+\begin{align}
+    u_{i\vec{k}}(\vec{r}) &= \sum_\vec{G}^{\vec{G}_\mathrm{max}} c_{i\vec{k}}^\vec{G} e^{i\vec{G}\cdot\vec{r}},\\
+    E_\mathrm{cut} &= \frac{1}{2}|\vec{G}_\mathrm{max}|^2.
+\end{align}
+While the plane-waves are well-suited for solid-state calculations, they do possess several drawbacks:
+\begin{itemize}
+    \item scaling with simulation cell - Although the unbiased nature of plane-waves to a particular region can be a strength, it does mean that larger cells typically tend to be more costly; this leads to the typical saying that one `pays for vacuum'.
+
+    \item large basis size - similar to the previous point, the size of the basis to converge a plane-wave expansion can be enormous, particularly when quantities of interest are highly localised.
+
+    This is alleviated somewhat with pseudopotentials, although this presents its own challenges as well.
+
+    \item operators typically cannot be stored or constructed explicitly and eigenvalue problems have to be solved iteratively.
+
+    \item integrations have to be typically done on grids numerically
+\end{itemize}
+
+By contrast, using quantum chemistry typically employs localised basis sets for the following reasons:
+\begin{itemize}
+    \item compactness: basis functions are typically centred on the atom, such that the number of basis functions needed is small
+    \item typically the small number of basis functions eliminates the need for pseudopotentials (full-core).
+    \item in some cases, integrals can be done analytically. This is a particularly huge saving for Hartree-Fock (HF) and post-HF methods.
+\end{itemize}
+
+Typically, one uses a so-called linear combination of atomic orbitals (LCAO); core electrons are typically tightly bound and thus are very similar to their reference atomic configuration, while valence electrons that reside in the \textit{active space} typically will change in response to bonding.
+Atomic orbitals are known exactly for the hydrogen atom and although the atomic orbitals for other atoms will be different, it is possible to express them in terms of hydrogen-like functions known as \textit{Slater-type orbitals (STOs)} centred on an atom at $\vec{R}$
+\begin{equation}
+    \chi_{lm,\mathrm{STO}}^{n\xi}(\vec{r}) =
+    r^{n-1} Y_{lm} e^{-\xi r}.
+\end{equation}
+
+Slater-type orbitals are physically motivated and possess several desired properties, such as the correct long-range behaviour as well as satisfy Kato's cusp condition, requiring a cusp at the nuclei.
+
+\section{Gaussian-Type Orbitals}
+Although integrals involving one-atom with STOs are straightforward, multi-atom integrals are typically challenging to do due to the products of exponentials that accumulate.
+
+On the other hand, such integrals can readily be calculated using Gaussians. This is due to a theorem that states that the product of Gaussian orbitals centred on two atoms can be expressed as a new Gaussian centred on the centre of mass of two atoms.
+Therefore, although Gaussian-type orbitals (GTOs) decay too fast compared to STOs, the potential computational savings are undeniably appealing, and the shortcomings with the basis can be somewhat mitigated by using a larger basis set.
+
+Two forms of GTOs are commonly used in practice (given in un-normalised form):
+\begin{enumerate}
+    \item Cartesian GTOs (CGTOs)
+    \begin{equation}
+        \chi_{\alpha,\mathrm{GTO}}^{l_xl_yl_z}(\vec{r})= x^{l_x}y^{l_y}z^{l_z}e^{-\alpha r^2}
+    \end{equation}
+    where $l_x+l_y+l_z=l$ with $l$ being the orbital angular momentum ($l=0$ for $s$ shells, $l=1$ for $p$ shells and so on).
+    The number of possible combinations\footnote{
+        To see why this is, imagine we want to divide up $l$ objects into 3 groups. We can do this by placing two bars between them. Either one or both bars may be placed at either end, which gives us $l+2$ different positions to arrange in $2$ different ways.
+    } of integers (including 0) $l_x,l_y,l_z$ that satisfy a given $l$ is
+    $\binom{l+2}{2} = (l+2)(l+1)/2$.
+
+    \item spherical GTOs (SGTOs)
+    \begin{equation}
+        \chi_{lm,\mathrm{GTO}}^{\alpha}(\vec{r})= Y_{lm}e^{-\alpha r^2}
+    \end{equation}
+    where $m=-l,\ldots,l$ in integer steps. This leads to a total of $2l+1$ possible values for $m$.
+\end{enumerate}
+
+SGTOs and CGTOs are trivially identical for the $s$ as well as $p$ shell, except for potentially normalisation factors. However, things get more challenging from the $d$ $(l=2)$ shell onwards.
+Moreover, note that SGTOs are typically more compact than their Cartesian counterpart, but nonetheless, Cartesians tend to be used more since integrals are more convenient to evaluate and Cartesian Gaussians can be expressed in terms of their spherical counterparts (the reverse is true with caveats...).
+
+\subsection{Some Terminology}
+One could use a single GTO per atomic orbital, which yields the \textit{minimal basis set}, for a given atom with the exponent $\alpha$ optimised for the atom and the shell. In practice, this is not sufficient and instead a \textit{contracted} basis that is a combination of \textit{primitive} Gaussians is used. This can be formed for instance by fitting the exponent of each primitive to an STO atomic calculation to form the \textit{contracted} basis which gives the STO-nG set for $n$ primitives.
+
+The basis set can be further improved by including more than one type of angular momentum functions (i.e. different $m$ or $(l_x,l_y,l_z)$)  for a given shell $l$. This is referred to as \textit{multiple-zeta}, for instance double-zeta containing two angular momentum functions while triple-zeta contains three angular momentum functions.
+
+The \textit{complete basis set limit} is the point at which the basis can describe any molecular orbital and thus gives the `exact' answer. In practice, this is an infinite set and thus cannot be reached computationally but with certain kinds of basis sets, it is possible to extrapolate to the complete basis set limit, i.e. systematically increasing the basis set results in a controlled improvement of the solution.
+\begin{center}
+    \textbf{\textcolor{red}{Not all basis sets satisfy this property!}}
+\end{center}
+A frequently used basis that does is the \textit{correlation-consistent} basis set by Dunning and co-workers, abbreviated cc-p$X$Z where $X$ is the number of angular momentum functions (e.g. T for triple-zeta).
+
+\clearpage
+\subsection{Normalisation of a Cartesian GTO}
+Let us consider an Cartesian GTO of the form
+\begin{equation}
+    \chi(x,y,z) = N x^{l_x} y^{l_y} z^{l_z} \exp(-\alpha (x^2+y^2+z^2)),
+\end{equation}
+which we desire to be normalised:
+\begin{equation}
+    \iiint |\chi_\mu(x,y,z)|^2 ~\mathrm{d}x\mathrm{d}y\mathrm{d}z
+    =
+    N^2 \iiint x^{2l_x} y^{2l_y} z^{2l_z} \exp(-2\alpha (x^2+y^2+z^2)) \mathrm{d}x\mathrm{d}y\mathrm{d}z = 1.
+    \label{eq:overlap_intermediate}
+\end{equation}
+We note that this integral can be separated into a product of Gaussian integrals of the form
+\begin{align*}
+        \int^{\infty}_{-\infty} x^{2n}\exp(-k x^2) \mathrm{d}x
+    &=
+    (-1)^n \frac{\partial^n}{\partial k^n} \int^{\infty}_{-\infty} e^{-k x^2} \mathrm{d}x
+    \\
+    &=
+    \sqrt{\pi}(-1)^n\frac{\partial^n}{\partial k^n} k^{-1/2}
+    \\
+    &=\sqrt{\pi}\prod_{i=1}^n (-1)^i \frac{2i-1}{2}^i k^{-1/2-n}
+    \\
+    &=
+    \sqrt{\frac{\pi}{k}}\frac{(2n-1)!!}{(2k)^n}. \numberthis
+\end{align*}
+for $n\geq 0$. Note in the case of $n=0$, the complex extension of the double factorial via the gamma function, in particular, $(-1)!!=1.0$ and we thus recover the usual Gaussian integral.
+%
+Hence, we can write Eq.~\eqref{eq:overlap_intermediate} as
+\begin{align}
+    \iiint |\chi_\mu(x,y,z)|^2 ~\mathrm{d}x\mathrm{d}y\mathrm{d}z
+    &=
+    N^2\int^{\infty}_{-\infty} x^{2l_x} e^{-2\alpha x^2} \mathrm{d}{x}
+    \int^{\infty}_{-\infty} y^{2l_y} e^{-2\alpha y^2} \mathrm{d}{y}
+    \int^{\infty}_{-\infty} z^{2l_z} e^{-2\alpha z^2} \mathrm{d}{z}
+    \nonumber
+    \\
+    &=
+    N^2\left(\frac{\pi}{2\alpha}\right)^\frac{3}{2}
+    \frac{(2l_x-1)!!(2l_y-1)!!(2l_z-1)!!}{(4\alpha)^{l_x+l_y+l_z}}
+    \stackrel{!}{=}
+    1,
+\end{align}
+giving the normalisation constant to be
+\begin{equation}
+    N=\left(\frac{2\alpha}{\pi}\right)^{3/4}
+    \left[
+        \frac{(4\alpha)^{l_x+l_y+l_z}}{(2l_x-1)!!(2l_y-1)!!(2l_z-1)!!}
+    \right]^{1/2}.
+\end{equation}
+The diagonal of the overlap for unnormalized Cartesian GTOs is thus
+\begin{equation}
+    S_{\mu\mu}
+    =
+    \left(\frac{\pi}{2\alpha}\right)^\frac{3}{2}
+    \frac{(2l_x-1)!!(2l_y-1)!!(2l_z-1)!!}{(4\alpha)^{l_x+l_y+l_z}}
+    =\frac{1}{N^2}.
+    \label{eq:overlp_diag}
+\end{equation}
+
+\section{Calculating the Density on a Grid}
+The best way to test the density is to simply calculate it on a grid using the spherical GTOs and Cartesian GTOs. \textsc{PySCF} contains a basis set library that will get the atomic orbitals on a grid. This can be used to calculate the density on a grid and check normalisation.
+
+We will use the convention of Latin indices $i,j,\ldots$ for molecular orbitals and Greek indices $\mu,\nu,\ldots$ for the atomic orbitals that comprise the basis set of $\mathcal{N}$ functions. In the following discussion
+We first begin by calculating the density matrix
+\begin{align*}
+    \gamma(\vec{r},\vec{r'}) &= \sum_i n_i \mor{i}{r} [\mor{i}{r'}]^*
+    \\
+    &= \sum_i n_i \sum_\mu^\mathcal{N} \sum_\nu^\mathcal{N} c_{\mu i} c_{\nu i} \chi_\mu(\vec{r}) \chi_\nu (\vec{r'})
+    \\
+    &= \sum_\mu^\mathcal{N} \sum_\nu^\mathcal{N} \Gamma_{\mu\nu} \chi_\mu(\vec{r}) \chi_\nu (\vec{r'}),
+\end{align*}
+with entries for the density matrix given by $\Gamma_{\mu\nu} = \sum_i n_i c_{\mu i} c_{\nu i}$ and $n_i$ is the occupancies of the molecular orbitals.
+Note that we have used the fact that GTOs are real basis functions.
+The diagonal entries of the density matrix give us our density
+\begin{equation}
+    \rho(\vec{r}) = \lim_{\vec{r'}\to\vec{r}} \gamma(\vec{r},\vec{r'})
+    =
+    \sum_\mu^\mathcal{N} \sum_\nu^\mathcal{N} \Gamma_{\mu\nu} \chi_\mu(\vec{r}) \chi_\nu (\vec{r}).
+\end{equation}
+
+Currently, from the \texttt{MOLDEN} files, we have the coefficients for the atomic orbitals $c_{\mu i}$ for the $\mu$th atomic orbital and $i$th molecular orbital.
+These coefficients can be represented as a $\mathcal{N}\times\mathcal{M}$ matrix.
+To compute the density on a grid, we first obtain the coefficients $\Gamma_{\mu\nu}$. To calculate the norm of the density, i.e. the number of electrons, we note that Gaussians are not necessarily orthogonal so forming the overlap matrix,
+\begin{equation}
+    S_{\mu\nu} = \int \chi_{\mu}(\vec{r})\chi_\nu(\vec{r})\intd{r},
+\end{equation}
+so that we obtain
+\begin{equation}
+    N_e = \int \rho(\vec{r})~\intd{r} = \sum_{\mu}\sum_\nu  \Gamma_{\mu\nu } S_{\mu\nu}.
+\end{equation}
+Below we give the Python code to accomplish this using \textsc{PySCF}:
+\lstinputlisting[style=python,mathescape]{calc_grid_dens.py}
+
+\clearpage
+\section{Transformation from Spherical to Cartesian}
+\subsection{Notation and Conventions}
+In this section, we give the transformation matrices for each angular momentum. In particular, we use real-spherical harmonics as defined in the
+\href{https://en.wikipedia.org/wiki/Table_of_spherical_harmonics#Real_spherical_harmonics}{\textcolor{blue}{Wikpedia article}}
+
+When writing transformations matrices for a change of basis, there is also an implicit ordering of the order of basis functions. We will adopt the convention of the MOLDEN file which
+\begin{itemize}
+    \item mirrored ordering for spherical harmonics, i.e. $m=0$ first followed, by alternating order of $m$, i.e. $m=+1,-1,+2,-2,\ldots$ and so on.
+    \item Cartesian ordering is based on symmetry and can be found  \href{https://www.theochem.ru.nl/molden/molden_format.html}{\textcolor{blue}{documentation}} for the MOLDEN file format.
+\end{itemize}
+For clarity, we will provide these for a given $l$ for Carteisan and spherical as column vectors $\ccar^;$ and $\csph^l$ respectively.
+Spherical basis function will be given in the format $l_\mathrm{label}$ assuming there is one, e.g. $p_x$ and/or in spherical harmoncs $Y_{lm}$ for orbital angular moment $l$ and magnetic quantum number $m$, while Cartesian functions will use the form $x^{l_x}y^{l_y}z^{l_z}$ where if any $l_i=0$, that respective component will be omitted as it is equal to unity.
+\begin{center}
+    \textbf{The order used in a MOLDEN file, which we will also adopt, (naturally) differs from the output of \textsc{GAMESS}. }
+\end{center}
+
+The matrix denoting the transformation from Cartesian to spherical will be denoted $T_l$, and the transformation (the pseudoinverse, see appendix \ref{appendix:pseudoinverse}) from spherical to Cartesian $T_l^+$ such that
+\begin{align}
+    \csph = T_l\ccar^l, \quad \ccar = T_l^+\csph^l
+\end{align}
+In large matrices for $l\geq 2$, zero entries will be denoted by dot ($\cdot$).
+
+\subsubsection*{Alternative Method for Spherical to Cartesian}
+While the above works in principle, SVD can be subject to some numerical issues when the eigenvalues of the matrix. An alternative way, which only requires the matrix $T_l$ (and not its pseudoinverse) ican be done as follows.
+
+We will highlight this for $l=2$ which gives the real spherical harmonics
+\begin{align}
+    Y_{2,-2}&=d_{xy}={\frac {1}{2}}{\sqrt {\frac {15}{\pi }}}\cdot {\frac {xy}{r^{2}}}={\frac {1}{4}}{\sqrt {\frac {15}{\pi }}}\sin ^{2}(\theta )\sin(2\varphi )
+    \\
+    Y_{2,-1}&=d_{yz}={\frac {1}{2}}{\sqrt {\frac {15}{\pi }}}\cdot {\frac {y\cdot z}{r^{2}}}
+    \\
+    Y_{2,0}&=d_{z^{2}}=Y_{2}^{0}={\frac {1}{4}}{\sqrt {\frac {5}{\pi }}}\cdot {\frac {3z^{2}-r^{2}}{r^{2}}}
+    \\
+    Y_{2,1}&=d_{xz}={\frac {1}{2}}{\sqrt {\frac {15}{\pi }}}\cdot {\frac {x\cdot z}{r^{2}}}
+    \\
+    Y_{2,2}&=d_{x^{2}-y^{2}}={\frac {1}{4}}{\sqrt {\frac {15}{\pi }}}\cdot {\frac {x^{2}-y^{2}}{r^{2}}}
+\end{align}
+In the previous discussion, this mapping has the matrix representation
+\begin{equation*}
+   \mat{d_{z^2}; d_{xz}; d_{yz} ; d_{x^2-y^2} ; d_{xy}}
+    =
+    \frac{1}{2}\sqrt{\frac{15}{\pi}}
+    \underbrace{\mat{
+        -1/\sqrt{3}, -1/\sqrt{3}, 2/\sqrt{3}, 0, 0, 0;
+        0, 0, 0, 0, 1, 0;
+        0, 0, 0, 0, 0, 1;
+        1/2, 1/2, 0, 0, 0, 0;
+        0, 0, 0, 1, 0, 0
+    }}_{T_l}
+    \mat{x^2; y^2; z^2; xy; xz ; yz}
+\end{equation*}
+where the vectors give the coefficients of each GTO. To go in reverse, we recognise this as a least-squares problem and thus find the pseudoinverse $T_l^+$.
+Alternatively, we can instead realise that
+\begin{equation*}
+    \mat{x^2; y^2; z^2; xy; xz ; yz}
+    =
+    \mat{d_{z^2}, d_{xz}, d_{yz}, d_{x^2-y^2}, d_{xy}}
+    \frac{1}{2}\sqrt{\frac{15}{\pi}}
+    \mat{
+        -1/\sqrt{3}, -1/\sqrt{3}, 2/\sqrt{3}, 0, 0, 0;
+        0, 0, 0, 0, 1, 0;
+        0, 0, 0, 0, 0, 1;
+        1/2, 1/2, 0, 0, 0, 0;
+        0, 0, 0, 1, 0, 0
+    }
+\end{equation*}
+
+Hence, we have
+\begin{equation}
+    \textup{c}_\mathrm{cart}^l = \textup{c}_\mathrm{sph}^{l,\textup{T}} T_l.
+\end{equation}
+
+\subsection{Coefficients and Normalisation}
+Note that some programs adopt a normalisation convention on the input for the contraction coefficients $\ccar^{l=0,1}$ for the $s$ and $p$ shells where the additional normalisation factor is not included in Cartesian coordinates.
+Therefore, the coefficients will be identical for both CGTOs and SGTOs.
+In these instances and the transformation matrix is the identity matrix.
+\begin{center}
+    \textcolor{red}{\textbf{Note the transformation matrices given yield un-normalised GTOs}}
+\end{center}
+
+The transformation matrices give us the coefficients for an un-normalised GTO  expansion, that is to say, our molecular orbitals are written in the form
+\begin{equation}
+    \psi_i(\vec{r}) = \sum_\mu c_{i\mu}^\mathrm{unnorm} \chi^\mathrm{unnorm}_\mu(\vec{r})
+\end{equation}
+When reading a \texttt{MOLDEN} file, the orbitals should always be normalised and likewise \textsc{GAMESS} and \textsc{hippo} expect normalised GTOs, such that the diagonals of the overlap, that is to say the \textit{norm} of each GTO should be 1, $S_{\mu\mu}=1$.
+
+Writing our normalised GTOs of the form
+$\chi_\mu(\vec{r}) = N_\mu {\chi}^\mathrm{unnorm}_\mu(\vec{r})$
+and given the set of un-normalised coefficients, we obtain thus
+
+\begin{equation}
+    \psi_i(\vec{r})
+    =
+    \sum_\mu c_{i\mu}^\mathrm{unnorm} \chi_\mu^\mathrm{unnorm}(\vec{r})
+    =
+    \sum_\mu \frac{c_{i\mu}^\mathrm{unnorm}}{N_\mu} N_\mu \chi_\mu^\mathrm{unnorm}(\vec{r})
+    =
+    \sum_\mu c_{i\mu} N_\mu \chi_\mu(\vec{r})
+\end{equation}
+where we identify upon using Eq.\eqref{eq:overlp_diag}
+\begin{equation}
+    c_{i\mu} = \frac{c_{i\mu}^\mathrm{unnorm}}{N_\mu} = c_{i\mu}^\mathrm{unnorm}{\sqrt{S_{\mu\mu}^\mathrm{unnorm}}}.
+    \label{eq:scale_coeffs}
+\end{equation}
+where $S_{\mu\nu}^\mathrm{unnorm}$ is the un-normalised overlap from PySCF.
+As a sanity check, the two overlaps are related by
+\begin{equation}
+    S_{\mu\nu} =
+    \int\intd{r} \chi_{\mu}(\vec{r})\chi_\nu(\vec{r})
+    =
+    N_\mu N_\nu \int\intd{r} \chi^\mathrm{unnorm}_{\mu}(\vec{r})\chi^\mathrm{unnorm}_\nu(\vec{r})
+    =
+    \frac{S_{\mu\nu}^\mathrm{unnorm}}
+    {
+        (S_{\mu\mu}^\mathrm{unnorm}S_{\nu\nu}^\mathrm{unnorm})^{1/2}
+    },
+\end{equation}
+Note that the normalisation constants have different indices since each Gaussian will have its own normalisation constant rather than a common one.
+
+When preparing the file for \textsc{GAMESS} or an actual \texttt{MOLDEN} file, it is \textit{vital that we scale our transformed (but unnormalised!) coefficients by $\sqrt{S_{\mu\mu}^\mathrm{unnorm}}$} per Eq.\eqref{eq:scale_coeffs}.
+
+
+\subsection{Transformation Matrices}
+\begin{center}
+    \textcolor{red}{\textbf{The convention adopted for these transformations is that of PySCF using un-normalised GTOs and not GAMESS}}
+\end{center}
+\subsubsection{$l=0$}
+For the $s$ shell ($l=0$), there is only one spherical harmonic
+$$Y_{00} = s = \frac{1}{\sqrt{4\pi}}$$
+and the transformation is trivial as the $s$ states are the same in Cartesian and Gaussians bar the above constant when going from Cartesian to spherical.
+\begin{equation}
+    T=\frac{1}{\sqrt{4\pi}}, \quad T^{-1}(=T^+)={\sqrt{4\pi}}
+\end{equation}
+
+\subsubsection{$l=1$}
+For the $p$ shell $(l=1)$, $\nsph=\ncar=3$. Unlike the higher shells, the $p$ orbital \textit{appears}\footnote{Based on \textsc{GAMESS} output.} to adopt the order where $Y_{1,1}=p_x$ appears first rather than the `expected' $Y_{1,0}=p_z$ followed by $Y_{1,1}=p_x$ and then $Y_{1,-1}=p_y$.
+\begin{equation}
+    \csph^{l=1} =
+    \mat{
+        p_x ; p_y ; p_z
+    }
+    =
+    \mat{
+        Y_{1,1} ; Y_{1,-1} ; Y_{1,0}
+    },
+    \quad
+    \ccar^{l=1}
+    =
+    \mat{x ; y ; z}
+\end{equation}
+
+The transformation matrices are
+\begin{align}
+    T_{l=1} &= \sqrt{\frac{3}{4\pi}}
+    \mat{
+    1, 0, 0;
+    0, 1, 0;
+    0, 0, 1;
+    }
+    \\
+    (T^{-1}=)T_{l=1}^+ &= \sqrt{\frac{4\pi}{3}}
+    \mat{
+    1, 0, 0;
+    0, 1, 0;
+    0, 0, 1;
+    }
+\end{align}
+
+\subsubsection{$l=2$}
+% For the $d$ shell $(l=2)$, $\nsph=5, \ncar=6$
+% \begin{equation}
+%     \csph^{l=2}
+%     =
+%     \mat{d_{xy}; d_{yz}; d_{z^2} ; d_{xz} ; d_{x^2-y^2}}
+%     =
+%     \mat{Y_{2,-2}; Y_{2,-1}; Y_{2,0}; Y_{2,1}; Y_{2,2}}
+%     ,
+%     \quad
+%     \ccar^{l=2}
+%     \mat{x^2; y^2; z^2; xy; xz ; yz}
+% \end{equation}
+% \begin{align}
+%     T_{l=2} &= \sqrt{\frac{15}{4\pi}}
+%     \mat{
+%         0,0,0,1,0,0;
+%         0,0,0,0,0,1;
+%         -\kappa/2, -\kappa/2, \kappa, 0,0,0;
+%         0,0,0,0,1,0;
+%         1/2, -1/2, 0, 0,0,0
+%     }\\
+%     T_{l=2}^+
+%     &=
+%     \sqrt{\frac{4\pi}{15}}
+%     \mat{
+%         0,0,-\kappa,0,1;
+%         0,0,-\kappa,0,-1;
+%         0,0,2\kappa,0,0;
+%         1,0,0,0,0;
+%         0,0,0,1,0;
+%         0,1,0,0,0
+%     }
+% \end{align}
+% where $\kappa=1/\sqrt{3}$.
+
+For the $d$ shell ($l=2$), $n_\mathrm{sph}=5, n_\mathrm{cart}=6$
+\begin{equation}
+    \begin{aligned}Y_{2,-2}&=d_{xy}
+    =
+    {\frac {1}{2}}{\sqrt {\frac {15}{\pi }}}\cdot {\frac {xy}{r^{2}}}
+    \\
+    %
+    Y_{2,-1}&=d_{yz}
+    ={\frac {1}{2}}{\sqrt {\frac {15}{\pi }}}\cdot {\frac {y\cdot z}{r^{2}}}
+    \\
+    Y_{2,0}&=d_{z^{2}}=
+    {\frac {1}{4}}{\sqrt {\frac {5}{\pi }}}\cdot {\frac {3z^{2}-r^{2}}{r^{2}}}
+    \\
+    Y_{2,1}&=d_{xz}=
+    {\frac {1}{2}}{\sqrt {\frac {15}{\pi }}}\cdot {\frac {x\cdot z}{r^{2}}}
+    \\
+    Y_{2,2}&=d_{x^{2}-y^{2}}={\frac {1}{4}}{\sqrt {\frac {15}{\pi }}}\cdot {\frac {x^{2}-y^{2}}{r^{2}}}
+    \end{aligned}
+\end{equation}
+
+\begin{equation}
+    \csph^{l=2}
+    =
+    \mat{d_{z^2}; d_{xz}; d_{yz} ; d_{x^2-y^2} ; d_{xy}}
+    =
+    \mat{Y_{2,0}; Y_{2,1}; Y_{2,-1}; Y_{2,2}; Y_{2,-2}}
+    ,
+    \quad
+    \ccar^{l=2}
+    \mat{x^2; y^2; z^2; xy; xz ; yz}
+\end{equation}
+
+\begin{align}
+    T_{l=2} &=
+    \sqrt{\frac{15}{\pi}}
+    \mat{
+    -1/(2\kappa), -1/(2\kappa), 1/\kappa, \cdot, \cdot, \cdot;
+    \cdot, \cdot, \cdot, \cdot, 1, \cdot;
+    \cdot, \cdot, \cdot, \cdot, \cdot, 1;
+    1/2, -1/2, \cdot, \cdot, \cdot, \cdot;
+    \cdot, \cdot, \cdot, 1, \cdot, \cdot,;
+    }
+    \\
+    T_{l=2}^+
+    &=
+    \sqrt{\frac{4\pi}{15}}
+    \mat{
+        \kappa/3, \cdot, \cdot, 1, \cdot;
+        -\kappa/3, \cdot, \cdot, -1, \cdot;
+        2\kappa/3, \cdot, \cdot, \cdot, \cdot;
+        \cdot, \cdot, \cdot, \cdot, 1;
+        \cdot, 1, \cdot, \cdot, \cdot;
+        \cdot, \cdot, 1, \cdot, \cdot
+    }
+\end{align}
+where $\kappa=\sqrt{3}$.
+
+\clearpage
+\subsubsection{$l=3$}
+For the $f$ shell $(l=3)$, $\nsph=7, \ncar=10$. Note the numbers in red in the matrix below are not actual entries, they are merely intended to help the reader count.
+
+\begin{equation}
+\begin{aligned}
+    Y_{3,-3}&=f_{y(3x^{2}-y^{2})}={\frac {1}{4}}{\sqrt {\frac {35}{2\pi }}}\cdot {\frac {y\left(3x^{2}-y^{2}\right)}{r^{3}}}
+    \\
+    Y_{3,-2}&=f_{xyz}={\frac {1}{2}}{\sqrt {\frac {105}{\pi }}}\cdot {\frac {xy\cdot z}{r^{3}}}
+    \\
+    Y_{3,-1}&=f_{yz^{2}}={\frac {1}{4}}{\sqrt {\frac {21}{2\pi }}}\cdot {\frac {y\cdot (5z^{2}-r^{2})}{r^{3}}}
+    \\
+    Y_{3,0}&=f_{z^{3}}={\frac {1}{4}}{\sqrt {\frac {7}{\pi }}}\cdot {\frac {5z^{3}-3zr^{2}}{r^{3}}}
+    \\
+    Y_{3,1}&=f_{xz^{2}}={\frac {1}{4}}{\sqrt {\frac {21}{2\pi }}}\cdot {\frac {x\cdot (5z^{2}-r^{2})}{r^{3}}}
+    \\
+    Y_{3,2}&=f_{z(x^{2}-y^{2})}={\frac {1}{4}}{\sqrt {\frac {105}{\pi }}}\cdot {\frac {\left(x^{2}-y^{2}\right)\cdot z}{r^{3}}}
+    \\
+    Y_{3,3}&=f_{x(x^{2}-3y^{2})}={\frac {1}{4}}{\sqrt {\frac {35}{2\pi }}}\cdot {\frac {x\left(x^{2}-3y^{2}\right)}{r^{3}}}
+\end{aligned}
+\end{equation}
+
+\clearpage
+\begin{equation}
+    \csph^{l=3}
+    =
+    \mat{
+        f_{z^3}; f_{xz^2}; f_{yz^2};
+        f_{z(x^2-y^2)}; f_{xyz};
+        f_{x(x^2-3y^2)}; f_{y(x^2-3y^2)}
+    }
+    =\mat{Y_{3,0}, \color{red}1; Y_{3,1}, \color{red}2; Y_{3,-1}, \color{red}3; Y_{3,2}, \color{red}4; Y_{3,-2}, \color{red}5; Y_{3,3}, \color{red}6; Y_{3,-3}, \color{red}7
+    }
+    \quad
+    \ccar^{l=3}
+    =
+    \mat{
+        x^3, \color{red}1; y^3, \color{red}2 ; z^3, \color{red}3; xy^2, \color{red}4; x^2y, \color{red}5;
+        x^2z, \color{red}6; xz^2, \color{red}7; yz^2, \color{red}8; y^2z, \color{red}9; xyz, \color{red}10
+    }
+\end{equation}
+
+\begin{align}
+    T_{l=3} &=
+    \frac{1}{4}\sqrt{{\frac{7}{\pi}}}
+    \mat{
+        {},
+        \color{red}1, \color{red}2, \color{red}3, \color{red}4, \color{red}5,
+        \color{red}6, \color{red}7, \color{red}8, \color{red}9, \color{red}10;
+        % nsph=1
+        \color{red}1,
+        \cdot, \cdot, 2, \cdot, \cdot,
+        -3, \cdot, \cdot, -3, \cdot;
+        % nsph=2
+        \color{red}2,
+        \kappa, \cdot, \cdot, \kappa, \cdot,
+        \cdot, -4\kappa, \cdot, \cdot, \cdot;
+        % nsph=3
+        \color{red}3,
+        \cdot, \kappa, \cdot, \cdot, \kappa,
+        \cdot, \cdot, -4\kappa, \cdot, \cdot;
+        % nsph=4
+        \color{red}4,
+        \cdot, \cdot, \cdot, \cdot, \cdot,
+        \eta, \cdot, \cdot, -\eta, \cdot;
+        % nsph=5
+        \color{red}5,
+        \cdot, \cdot, \cdot, \cdot, \cdot,
+        \cdot, \cdot, \cdot, \cdot, 2\eta;
+        % nsph=6
+        \color{red}6,
+        \delta, \cdot, \cdot, -3\delta, \cdot,
+        \cdot, \cdot, \cdot, \cdot, \cdot;
+        % nsph=7
+        \color{red}7,
+        \cdot, -\delta, \cdot, \cdot, 3\delta,
+        \cdot, \cdot, \cdot, \cdot, \cdot;
+    }
+    \\
+    T_{l=3}^+ &= \sqrt{\frac{\pi}{7}}
+    \begin{pmatrix}
+    %
+    {}& \color{red}{1}& \color{red}{2}& \color{red}{3}& \color{red}{4}& \color{red}{5}& \color{red}{6}& \color{red}{7}
+    \\
+    \color{red}{1} & \cdot & \frac{3}{11 \kappa} & \cdot & \cdot & \cdot & \frac{5}{11 \delta } & \cdot
+    \\
+    \color{red}{2} & \cdot & \cdot & \frac{3}{11 \kappa} & \cdot & \cdot & \cdot & -\frac{5}{11 \delta }
+    \\
+    \color{red}{3} & \frac{4}{11} & \cdot & \cdot & \cdot & \cdot & \cdot & \cdot
+    \\
+    \color{red}{4} & \cdot & \frac{1}{11 \kappa} & \cdot & \cdot & \cdot & -\frac{13}{11 \delta } & \cdot
+    \\
+    \color{red}{5} & \cdot & \cdot & \frac{1}{11 \kappa} & \cdot & \cdot & \cdot & \frac{13}{11 \delta }
+    \\
+    \color{red}{6} & -\frac{6}{11} & \cdot & \cdot & \frac{2}{\eta } & \cdot & \cdot & \cdot
+    \\
+    \color{red}{7} & \cdot & -\frac{10}{11 \kappa} & \cdot & \cdot & \cdot & -\frac{2}{11 \delta } & \cdot
+    \\
+    \color{red}{8} & \cdot & \cdot & -\frac{10}{11 \kappa} & \cdot & \cdot & \cdot & \frac{2}{11 \delta }
+    \\
+    \color{red}{9} & -\frac{6}{11} & \cdot & \cdot & -\frac{2}{\eta } & \cdot & \cdot & \cdot
+    \\
+    \color{red}{10} & \cdot & \cdot & \cdot & \cdot & \frac{2}{\eta } & \cdot & \cdot
+\end{pmatrix}
+\end{align}
+where $\kappa=-\sqrt{3/2}$, $\eta=\sqrt{15}$ and $\delta=\sqrt{5/2}$.
+
+\clearpage
+\subsubsection{$l=4$}
+For the $g$ shell $(l=4)$, $\nsph=9, \ncar=15$. Due to the fact that the transformations matrices start to have very large dimensions (but are also sparse) at this stage, it is clearer to instead provide the non-zero elements.
+\begin{equation}
+    \csph^{l=4}
+    =
+    \mat{Y_{4,0}; Y_{4,1}; Y_{4,-1}; Y_{4,2}; Y_{4,-2}; Y_{4,3}; Y_{4,-3}; Y_{4,4}; Y_{4,-4}}
+    \quad
+    \ccar^{l=4}
+    =
+    \mat{
+    x^4 ; y^4 ; z^4 ;
+    x^3y ; x^3z ; xy^3;
+    y^3z ; xz^3 ; yz^3;
+    x^2y^2; x^2z^2; y^2z^2;
+    x^2yz; xy^2z ; xyz^2
+    }
+    \color{red}{
+    \begin{array}{c}
+    1\\
+    2\\
+    3\\
+    4\\
+    5\\
+    6\\
+    7\\
+    8\\
+    9\\
+    10\\
+    11\\
+    12\\
+    13\\
+    14\\
+    15
+    \end{array}
+    }
+    \color{black}
+\end{equation}
+
+The non-zero entries $T_{l}^{ij}$ in the $i$th row (spherical function) and $j$th column (Cartesian function) for the transformation matrices are\footnote{The issue with pseudoinverses mean we do not provide a $T_l^{+,ij}$ here.}
+\begin{equation}
+    \begin{aligned}
+        Y_{4,0} &= %\frac{3}{16}\sqrt{\frac{1}{\pi}} \frac{35z^4-30z^2r^2+3r^4}{r^4}
+        %=
+        \frac{3}{16}\sqrt{\frac{1}{\pi}}\,\frac{3 x^4+3 y^4+8 z^4+6 x^2 y^2-24 x^2 z^2-24 y^2 z^2}{r^4}
+        ,\\
+        Y_{4,1} &= %\frac{3}{4}\sqrt{\frac{5}{2\pi}} \frac{x\cdot(7z^3-3zr^2)}{r^4}
+        %=
+        \frac{3}{4}\sqrt{\frac{5}{2\pi}} \frac{-3 x^3 z+4 x z^3-3 x y^2 z}{r^4}
+        ,\\
+        Y_{4,-1} &= %\frac{3}{4}\sqrt{\frac{5}{2\pi}} \, \frac{y\cdot(7z^3-3zr^2)}{r^4}
+        %=
+        \frac{3}{4}\sqrt{\frac{5}{2\pi}} \,  \frac{-3y^3z + 4yz^3 - 3x^2 y z }{r^4},
+        \\
+        Y_{4,2} &= %\frac{3}{8}\sqrt{\frac{5}{\pi}}\;\frac{(x^2-y^2)\cdot(7z^2-r^2)}{r^4}
+        %=
+        \frac{3}{8}\sqrt{\frac{5}{\pi}}\;\frac{-x^4+y^4+6 x^2 z^2-6 y^2 z^2}{r^4}
+        \\
+        Y_{4,-2} &= %\frac{3}{8}\sqrt{\frac{5}{\pi}}\frac{xy\cdot(7z^2-r^2)}{r^4}
+        %=
+        \frac{3}{8}\sqrt{\frac{5}{\pi}}\, \frac{-x^3y-xy^3+6xyz^2}{r^4}
+        \\
+        Y_{4,3} &= %\frac{3}{4}\sqrt{\frac{35}{2\pi}}\frac{x(x^2-3y^2)\cdot z}{r^4}
+        %=
+        \frac{3}{4}\sqrt{\frac{35}{2\pi}}
+        \frac{x^3 z - 3x y^2 z}{r^4}
+        \\
+        Y_{4,-3} &= %\frac{3}{4}\sqrt{\frac{35}{2\pi}}\frac{x(3x^2-y^2)\cdot z}{r^4}
+        %=
+        \frac{3}{4}\sqrt{\frac{35}{2\pi}}
+        \frac{3x^3z-xy^2z}{r^4}
+        \\
+        Y_{4,4} &= %\frac{3}{16}\sqrt{\frac{35}{\pi}}\cdot \frac{x^2(x^2-3y^2)-y^2(3x^2-y^2)}{r^4}
+        %=
+        \frac{3}{16}\sqrt{\frac{35}{\pi}}\,\frac{x^4+y^4-6x^2y^2}{r^4}
+        \\
+        Y_{4,-4} &= %\frac{3}{4} \sqrt{\frac{35}{\pi}}
+        \frac{xy(x^2-y^2)}{r^4}
+        %=
+        \frac{3}{4} \sqrt{\frac{35}{\pi}}
+        \frac{x^3y-xy^3}{r^4}
+    \end{aligned}
+\end{equation}
+
+\subsubsection{$l=5$}
+For the $h$ shell $(l=5)$, we have $n_\mathrm{sph}=11$, $n_\mathrm{cart}=21$.
+\begin{equation}
+    c_\mathrm{sph}^{l=5} =
+    \mat{Y_{5,0}, Y_{5,1}, Y_{5,-1}, Y_{5,2}, Y_{5,-2}, Y_{5,3}, Y_{5,-3}, Y_{5,4}, Y_{5,-4}}^T
+\end{equation}
+Note that beyond $l=4$, the Molden does not make any specification for the order of Cartesian functions so we will use PySCF order\footnote{Reason is this is alphabetical, which made things easy to copy to code from scipy!} (note the line break below is for space-saving reasons\footnote{Mathematicians, don't attack me.}, it is still a vector!).
+\begin{equation}
+    c_\mathrm{cart}^{l=5}=
+    \mat{
+    x^{5},x^{4}y,x^{4}z,x^{3}y^{2},x^{3}yz,x^{3}z^{2},x^{2}y^{3},x^{2}y^{2}z,x^{2}yz^{2},x^{2}z^{3};
+    xy^{4},xy^{3}z,xy^{2}z^{2},xyz^{3},xz^{4},y^{5},y^{4}z,y^{3}z^{2},y^{2}z^{3},yz^{4},z^{5}
+    }^T
+\end{equation}
+The relevant spherical harmonics are
+\begin{equation}
+    \begin{aligned}
+        Y_{5,0} &=
+        \frac{1}{16}\sqrt{\frac{11}{\pi}}
+        ~\frac{15 x^{4} z + 30 x^{2} y^{2} z - 40 x^{2} z^{3} + 15 y^{4} z - 40 y^{2} z^{3} + 8 z^{5}
+}{r^5}
+        \\
+        Y_{5,1} &=
+        \frac{1}{16}\sqrt{\frac{165}{\pi}}
+        ~\frac{x^{5} + 2 x^{3} y^{2} - 12 x^{3} z^{2} + x y^{4} - 12 x y^{2} z^{2} + 8 x z^{4}}{r^5}
+        \\
+        Y_{5,-1} &=
+        \frac{1}{16}\sqrt{\frac{165}{\pi}}
+        ~\frac{x^{4} y + 2 x^{2} y^{3} - 12 x^{2} y z^{2} + y^{5} - 12 y^{3} z^{2} + 8 y z^{4}}{r^5}
+        \\
+        Y_{5,2} &=
+        \frac{1}{8}\sqrt{\frac{1155}{\pi}}
+        ~\frac{(- x^{4}z + 2x^{2}z^{3} + y^{4}z - 2y^{2}z^{3})}{r^5}
+        \\
+        Y_{5,-2} &=
+        \frac{1}{8}\sqrt{\frac{1155}{\pi}}
+        ~\frac{(- 2x^{3}yz - 2xy^{3}z + 4xyz^{3})}{r^5}
+        \\
+        Y_{5,3} &= \frac{1}{32}\sqrt{\frac{770}{\pi}}
+        ~\frac{(- x^{5} + 2x^{3}y^{2} + 8x^{3}z^{2} + 3xy^{4} - 24xy^{2}z^{2})}{r^5}
+        \\
+        Y_{5,-3} &=
+        \frac{1}{32}\sqrt{\frac{770}{\pi}}
+        ~\frac{(- 3x^{4}y - 2x^{2}y^{3} + 24x^{2}yz^{2} + y^{5} - 8y^{3}z^{2})}{r^5}
+        \\
+        Y_{5,4} &=
+        \frac{3}{16}\sqrt{\frac{385}{\pi}}
+        ~\frac{x^{4}z - 6x^{2}y^{2}z + y^{4}z}{r^5}
+        \\
+        Y_{5,-4} &=
+        \frac{3}{16}\sqrt{\frac{385}{\pi}}
+        ~\frac{4x^{3}yz - 4xy^{3}z}{r^5}
+        \\
+        Y_{5,5} &=
+        \frac{3}{32}\sqrt{\frac{154}{\pi}}
+        \frac{x^{5} - 10x^{3}y^{2} + 5xy^{4}}{r^5}
+        \\
+        Y_{5,-5} &=
+        \frac{3}{32}\sqrt{\frac{154}{\pi}}
+        \frac{5x^{4}y - 10x^{2}y^{3} + y^{5}}{r^5}
+    \end{aligned}
+\end{equation}
+\appendix
+\section{Pseudoinverses}\label{appendix:pseudoinverse}
+Note that in general, the transformation matrices are not square as the number of Cartesian functions $\ncar$ and number of spherical functions $\nsph$ are not the same for a given $l$.
+Likewise, finding the inverse transformation involves the calculation of the pseudo-inverse of the matrix since it is not square.
+This can be done using the Moore-Penrose inverse (implemented in Numpy with \texttt{np.linalg.pinv}).
+
+Alternatively, in Fortran, \textsc{LAPACK} does not have a single-call for this, but it can be readily constructed as follwos:
+\begin{enumerate}
+    \item Given a real $T$ of size $\nsph\times \ncar$, singular value decomposition (SVD) gives the
+    $$T=U\Sigma V^T$$
+    where
+    $U$ is an $\nsph\times \ncar$ real orthogonal matrix, $\Sigma$ is an $\nsph\times \ncar$ matrix with non-negative real numbers on the diagonal and $V$ is an $\ncar\times \ncar$ real orthogonal matrix.
+
+    \item The pseudoinverse is
+    $$T^+ = V\Sigma^+U^T$$
+    where the diagonal entries are
+    \begin{equation*}
+        \Sigma_{ii}^+=
+        \begin{cases}
+            1/\Sigma_{ii}, &\text{if }\Sigma_{ii}\neq 0 \\
+            0 &\text{if } \Sigma_{ii} =0
+        \end{cases}
+    \end{equation*}
+    In practice, a tolerance is used where we take the reciprocal of the entries only if $|\Sigma_{ii}| > \epsilon$
+
+    Note the pseudoinverse has dimensions of $m\times n$
+    \item The resulting matrix solves the least-squares problem, that is to say if
+    $T\ccar = \csph$, then
+    the solution $\ccar = T^+ \csph$.
+\end{enumerate}
+
+SVD can be performed using several \textsc{LAPACK} routines depending on whether the matrix is real or complex, or if it is sparse; for our purposes, we will use the \href{https://netlib.org/lapack/explore-html//d1/d7f/group__gesvd_gac6bd5d4e645049e49bb70691180abf07.html}{\texttt{\textcolor{blue}{dgesvd}}} routine.
+
+A very important thing to bear in mind is that \textbf{the pseudoinverse does not act like a normal inverse.} Instead, one has
+\begin{equation}
+    A^+ A A^+ = A^+, \quad A A^+ A = A
+\end{equation}
+
+\end{document}

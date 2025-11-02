@@ -7,3 +7,7 @@ test/MOLDEN_test
 # Ignore test executables but not source files
 test/test_*
 !test/test_*.f90
+
+doc/sph2cart_gto.*
+!doc/sph2cart_gto.tex
+!doc/sph2cart_gto.pdf
