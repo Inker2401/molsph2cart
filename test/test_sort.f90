@@ -1,7 +1,6 @@
 program test_sort_cart
   use common, only: get_sort_index
-  use mo,     only: pyscf_cart_labels, molden_cart_labels, gamess_cart_labels
-  use basis,  only: get_nsubshells
+  use basis,  only: get_nsubshells, molden_cart_labels, gamess_cart_labels, pyscf_cart_labels
 
   logical, parameter   :: is_cart=.true.
   integer, parameter   :: len_label=len(molden_cart_labels)

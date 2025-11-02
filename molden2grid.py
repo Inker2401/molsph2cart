@@ -30,6 +30,7 @@ from pyscf.gto import mole
 from pyscf.tools import molden
 
 VERBOSE = True
+CHECK_CART_MOLDEN = False
 
 
 def get_nsubsh(l: int, is_sph=False) -> int:
@@ -451,15 +452,23 @@ if __name__ == '__main__':
     sph_mol, sph_engs, sph_coeffs, sph_occs = read_molden(sph_file,
                                                           verbose=VERBOSE)
     print('')
-    # 30/10/2025: Not needed anymore since we obtain this from the hippo file.
-    # Only need basis set information from this.
-    # cart_mol, *_ = read_molden(cart_file, verbose=VERBOSE)
 
-    cart_mol, hippo_engs, hippo_coeffs, hippo_occs = read_hippo(hippo_file)
+    # 30/10/2025: Not needed anymore since we obtain this from the hippo file.
+    if CHECK_CART_MOLDEN is True:
+        cart_mol, cart_engs, cart_coeffs, cart_occs = read_molden(cart_file,
+                                                                  verbose=VERBOSE)
+        if not (cart_engs == sph_engs).all():
+            raise AssertionError('Cartesian MOs have different energies')
+        if not (cart_occs == sph_occs).all():
+            raise AssertionError('Cartesian MOs have different energies')
+
+    hippo_mol, hippo_engs, hippo_coeffs, hippo_occs = read_hippo(hippo_file)
     if not (sph_engs == hippo_engs).all():
         raise AssertionError('Hippo MOs have different energies')
     if not (sph_occs == hippo_occs).all():
         raise AssertionError('Hippo MOs have different energies')
+    print(f'Number of Cartesian basis functions: {hippo_mol.nao_nr():5n}')
+    print(' ')
 
     # Define the grid along z
     z = np.linspace(-2, 5, 500)  # atomic units
@@ -469,7 +478,11 @@ if __name__ == '__main__':
     rho_sph, ne_sph = calc_grid_dens(
         sph_mol, sph_coeffs, sph_occs, coords)
     rho_hippo, ne_hippo = calc_grid_dens(
-        cart_mol, hippo_coeffs, hippo_occs, coords)
+        hippo_mol, hippo_coeffs, hippo_occs, coords)
+
+    if CHECK_CART_MOLDEN is True:
+        rho_cart, ne_cart = calc_grid_dens(
+            cart_mol, cart_coeffs, cart_occs, coords)
 
     # DEBUG Orbital order
     # with open('test.txt', 'w', encoding='ascii') as f:
@@ -478,6 +491,8 @@ if __name__ == '__main__':
 
     print(f'Number of electrons (Sph.):  {ne_sph:20.10f}')
     print(f'Number of electrons (Cart):  {ne_hippo:20.10f}')
+    if CHECK_CART_MOLDEN is True:
+        print(f'Number of electrons (Cart Molden):  {ne_cart:20.10f}')
 
     fig, axs = plt.subplots(2, 1, sharex=True)
     fig.supxlabel(r'$z$')
@@ -487,8 +502,13 @@ if __name__ == '__main__':
     )
     axs[0].plot(z, rho_sph, 'b-', label='sph. GTOs')
     axs[0].plot(z, rho_hippo, c='red', ls='--', label='cart. GTOs')
+
     plt.suptitle('LiH spherical vs Cartesian GTOs')
     axs[1].plot(z, rho_hippo-rho_sph, c='red', ls='--')
+
+    if CHECK_CART_MOLDEN is True:
+        axs[0].plot(z, rho_cart, c='green', ls='--', label='new Molden')
+        axs[1].plot(z, rho_cart-rho_sph, c='green', ls='--')
 
     tickfmt = ScalarFormatter(useMathText=True)
     tickfmt.set_powerlimits((-2, 2))

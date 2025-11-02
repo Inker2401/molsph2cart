@@ -27,6 +27,7 @@
 !=============================================================!
 module mo
   use common, only: dp, abort
+  use basis,  only: maxshell, l_labels, molden_sph_labels, molden_cart_labels
   implicit none
 
   integer,              parameter  :: len_label=10
@@ -51,52 +52,18 @@ module mo
      integer                       :: num_mo         ! number of molecular orbitals
      real(dp),         allocatable :: occ(:)         ! occupancy of molecular orbitals
      real(dp),         allocatable :: eng(:)         ! energy of molecular orbitals
-     real(dp),         allocatable :: coeffs(:,:)    ! molecular orbitals (basis, orbital)
+     real(dp),         allocatable :: coeffs(:,:)    ! coefficients of molecular orbitals (basis, orbital) for (normalised) GTOs
+     ! Norm of un-normalised GTO
+     logical                       :: have_norm=.false.
+     real(dp),         allocatable :: norm(:)       ! norm(i) = S_unnorm(i,i)
      ! Labels for atomic orbitals (AOs)
      logical                       :: have_labels=.false.
      character(len_label),allocatable :: ao_labels(:)
   end type mo_data
 
-  ! Supported angular momentum channels
-  character(4), parameter :: l_labels='spdf'
-  integer,      parameter :: maxshell=len(l_labels)
   character(2), parameter :: sph_labels(3)=['5D','7F','9G']
   character(3), parameter :: cart_labels(2)=['10F','15G']
 
-  ! Basis set subshell labels - also define ordering
-  ! NB: maxshell starts from 1 but usual formulas start from l=0
-  integer,         parameter, private :: nmaxsph=2*maxshell-1
-  integer,         parameter, private :: nmaxcar=maxshell*(maxshell+1)/2
-  character(len=3),parameter, private :: blk3='   '
-  character(len=5),parameter, private :: blank5='     '
-
-  character(len=len(blk3)), parameter :: molden_sph_labels(nmaxsph,maxshell) = reshape([&
-    's  ', blk3, blk3, blk3, blk3, blk3, blk3,&
-    'p+1', 'p-1', 'p+0', blk3, blk3, blk3, blk3,&
-    'd+0', 'd+1', 'd-1', 'd+2', 'd-2', blk3, blk3,&
-    'f+0', 'f+1', 'f-1', 'f+2', 'f-2', 'f+3', 'f-3'&
-    ], shape=[nmaxsph,maxshell])
-
-  character(len=len(blank5)), parameter :: molden_cart_labels(nmaxcar,maxshell) = reshape([&
-    'S    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
-    'X    ', 'Y    ', 'Z    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
-    'XX   ', 'YY   ', 'ZZ   ', 'XY   ', 'XZ   ', 'YZ   ', blank5, blank5, blank5, blank5,&
-    'XXX  ', 'YYY  ', 'ZZZ  ', 'XYY  ', 'XXY  ', 'XXZ  ', 'XZZ  ', 'YZZ  ', 'YYZ  ', 'XYZ  '&
-    ], shape=[nmaxcar,maxshell])
-
-  character(len=len(blank5)), parameter :: gamess_cart_labels(nmaxcar,maxshell) = reshape([&
-       'S    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
-       'X    ', 'Y    ', 'Z    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
-       'XX   ', 'YY   ', 'ZZ   ', 'XY   ', 'XZ   ', 'YZ   ', blank5, blank5, blank5, blank5,&
-       'XXX  ', 'YYY  ', 'ZZZ  ', 'XXY  ', 'XXZ  ', 'XYY  ', 'YYZ  ', 'XZZ  ', 'YZZ  ', 'XYZ  '&
-       ], shape=[nmaxcar,maxshell])
-
-  character(len=len(blank5)), parameter :: pyscf_cart_labels(nmaxcar,maxshell) = reshape([&
-       'S    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
-       'X    ', 'Y    ', 'Z    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
-       'XX   ', 'XY   ', 'XZ   ', 'YY   ', 'YZ   ', 'ZZ   ', blank5, blank5, blank5, blank5,&
-       'XXX  ', 'XXY  ', 'XXZ  ', 'XYY  ', 'XYZ  ', 'XZZ  ', 'YYY  ', 'YYZ  ', 'YZZ  ','ZZZ  '&
-       ], shape=[nmaxcar,maxshell])
 contains
 
   subroutine mo_molden_read(data,filename)
@@ -120,7 +87,7 @@ contains
     use, intrinsic :: iso_fortran_env, only : iostat_end
 
     use common, only: get_fileunit, lowercase, uppercase
-    use basis,  only: get_nsubshells
+    use basis,  only: get_nsubshells, count_basis
     implicit none
 
     character(len=*), intent(in)  :: filename
@@ -132,7 +99,7 @@ contains
     character(len=2) :: sp
 
     integer :: lineno,lineno2,indx(1),start,end
-    integer :: unit,i,iangmom,ierr,iatom,mul
+    integer :: unit,i,iangmom,ierr,iatom
 
     call get_fileunit(unit)
     open(unit=unit,file=filename,action='READ',form='FORMATTED',iostat=ierr)
@@ -213,15 +180,8 @@ contains
        call abort('Error in mo_molden_read: Basis set appears to be neither cartesian or spherical...')
     end if
 
-    ! Count basis functions
-    data%nbasis=0
-    do iatom=1,data%natoms
-       do iangmom=1,maxshell
-          ! Get the number of possible subshells for this l
-          mul = get_nsubshells(iangmom-1,data%is_cart) ! since angmom starts from 1 rather than l=0
-          data%nbasis = data%nbasis + mul * data%nshell(iangmom,iatom)
-       end do
-    end do
+    ! Count basis functions specified in Molden file
+    data%nbasis=count_basis(data%nshell,data%is_cart)
     if (mo_iprint>=2) print '(A,I5)', 'Number of basis functions: ', data%nbasis
 
     ! Finished with the header
@@ -577,12 +537,19 @@ contains
        if (ierr/=0) call abort('Error in mo_deallocate: Failed to deallocate ao_labels in mo_data')
     end if
 
+    ! NORMALISATION 30/10/2025
+    if (allocated(data%norm)) then
+       deallocate(data%norm,stat=ierr)
+       if (ierr/=0) call abort('Error in mo_deallocate: Failed to deallocate norm')
+    end if
+
     data%natoms=0
     data%is_cart=.false.
     data%nmax=0
     data%nbasis=0
     data%num_mo=0
     data%have_labels=.false.
+    data%have_norm=.false. ! NORMALISATION 30/10/2025
   end subroutine mo_deallocate
 
   subroutine mo_copy(modata_1,modata_2)
@@ -652,9 +619,15 @@ contains
        modata_2%ao_labels=modata_1%ao_labels
     end if
 
+    ! NORMALISATION 30/10/2025
+    if (modata_1%have_norm) then
+       allocate(modata_2%norm(modata_2%nbasis),stat=ierr)
+       if (ierr/=0) call abort('Error in mo_copy: Failed to allocate norm.')
+       modata_2%norm=modata_1%norm
+    end if
   end subroutine mo_copy
 
-  subroutine mo2cart(data,analytic)
+  subroutine mo2cart(data,overlp_diag,analytic)
     !============================================================!
     ! Transforms the coefficients of the molecular orbitals from !
     ! a spherical to Carteisian GTO set. If the data is already  !
@@ -665,40 +638,54 @@ contains
     ! the Moore-Penrose (pseudo)inverse via singular value       !
     ! decomposition (SVD) of the original Cartesian to spherical !
     ! matrices.                                                  !
+    !                                                            !
+    ! The transformations currently used yield coefficients      !
+    ! for un-normalised Cartesian GTOs. Thus, they are           !
+    ! renormalised using sqrt of the diagonal of the provided    !
+    ! overlap matrix, i.e. the norm.                             !
     !------------------------------------------------------------!
     ! Arguments                                                  !
     ! data(inout)  :: the molden data                            !
+    ! overlp_diag(in) :: diagonal of overlp matrix for           !
+    !                    un-normalised GTOs,                     !
     ! analytic(in) :: use analytic form of transformation        !
     !                 matrices (default true)                    !
     !------------------------------------------------------------!
     ! Necessary conditions                                       !
-    ! data must be initialised with valid MO data.               !
+    ! data must be initialised with valid MO data in coeffs      !
+    ! overlp_diag must have same shape as number of GTOs         !
+    ! in transformed basis                                       !
     !============================================================!
-    use basis, only: get_nsubshells
+    use common,only: stderr
+    use basis, only: get_nsubshells, count_basis
     implicit none
     type(mo_data),     intent(inout) :: data
+    real(dp),          intent(in)    :: overlp_diag(:)
     logical, optional, intent(in)    :: analytic
+
     type(mo_data) :: sphdata
     logical :: l_analytic
-    integer :: mul,iatom,iangmom,imo,ierr
+    integer :: iatom,iangmom,imo,ierr
 
     if (data%is_cart) return ! already Cartesian
 
     l_analytic=.true.
     if (present(analytic))l_analytic=analytic
+
     ! Make a copy of the original data
     call mo_copy(data, sphdata)
 
     ! We don't need to deallocate everything in original. Just molecular orbital related coefficients and labels and some basis set stuff.
     data%is_cart=.true.
-    data%nbasis=0
-    do iatom=1,data%natoms
-       do iangmom=1,maxshell
-          ! Get the number of possible subshells for this l
-          mul = get_nsubshells(iangmom-1,data%is_cart) ! since angmom starts from 1 rather than l=0
-          data%nbasis = data%nbasis + mul * data%nshell(iangmom,iatom)
-       end do
-    end do
+
+    if (allocated(data%norm)) then
+       deallocate(data%norm,stat=ierr)
+       if (ierr/=0) call abort('mo2cart: Failed to deallocate data%norm')
+       data%have_norm=.false.
+    end if
+
+    ! Count basis functions for Cartesian basis
+    data%nbasis=count_basis(data%nshell,data%is_cart)
     if (mo_iprint>=2) print '(A,I5)', 'Number of Cartesian basis functions: ', data%nbasis
 
     deallocate(data%coeffs,data%ao_labels,stat=ierr)
@@ -708,12 +695,26 @@ contains
     data%have_labels=.false.
     call mo_set_ao_labels(data)
 
+    ! Store norm=S_unnorm(ii) where S_unnorm is overlap for unnormalised GTOs NORMALISATION 30/10/2025
+    if (size(overlp_diag)/=data%nbasis) then
+       write(stderr,*) 'mo2cart: ERROR Overlap has wrong dimensions for basis size'
+       write(stderr,*) 'Expected size (nbasis)=',data%nbasis,' have=',size(overlp_diag)
+       call abort('mo2cart: Wrong overlap size.')
+    end if
+    allocate(data%norm(data%nbasis),stat=ierr)
+    if (ierr/=0) call abort('mo2cart: Failed to deallocate data%norm')
+    data%norm=overlp_diag
+
     allocate(data%coeffs(data%nbasis,data%num_mo),stat=ierr)
     if (ierr/=0) call abort('Error in mo2cart: Failed to allocate new coefficients')
 
     do imo=1,data%num_mo
-       ! Transform the current orbital
-       call transform_cur_mo
+       ! Transform the current orbital: NB: This gives the coefficients for an expansion using un-normalised GTOs
+       call trans_cur_mo_unnorm ! Transforms data%coeffs(:,imo)
+
+       ! NORMALISATION 30/10/2025
+       ! Multiply by the square root of the overlap diagonals, i.e. the norm to get the normalised orbitals.
+       data%coeffs(:,imo) = data%coeffs(:,imo) * sqrt(data%norm)
     end do
 
     ! Deallocate old data
@@ -721,8 +722,8 @@ contains
 
   contains
 
-    subroutine transform_cur_mo
-      use basis, only: cart2sph !, sph2cart
+    subroutine trans_cur_mo_unnorm
+      use basis, only: cart2sph !, sph2cart !(not reliable)
       use linalg,only: print_mat
 
       implicit none
@@ -732,8 +733,8 @@ contains
       integer :: stat
       integer :: i
 
-      character(len(blk3))   :: cur_sph_label
-      character(len(blank5)) :: cur_cart_label
+      character(len(molden_sph_labels))   :: cur_sph_label
+      character(len(molden_cart_labels))  :: cur_cart_label
 
       if (mo_iprint>=3) then
          print '(A,I3,A,I3)', 'Transforming molecular orbital ', imo, ' of ', data%num_mo
@@ -758,7 +759,7 @@ contains
                isph2 = isph1 + (nsph-1)
                icart2 = icart1 + (ncart-1)
 
-               ! Transform orbitals
+               ! Transform orbitals - NB: This gives the coefficients for un-normalised GTOs.
                ! data%coeffs(icart1:icart2,imo) = matmul(Tmat,sphdata%coeffs(isph1:isph2,imo)) ! 28/10/2025 Pseudoinverse shennanigans -  does not work
                data%coeffs(icart1:icart2,imo) = matmul(sphdata%coeffs(isph1:isph2,imo),Tmat)
 
@@ -787,10 +788,10 @@ contains
             end do
 
             deallocate(Tmat,stat=stat)
-            if (stat/=0) call abort('Error in transform_cur_mo: Failed to allocate transformation matrix')
+            if (stat/=0) call abort('Error in trans_cur_mo_unnorm: Failed to allocate transformation matrix')
          end do ! iangmom
       end do ! iatom
-    end subroutine transform_cur_mo
+    end subroutine trans_cur_mo_unnorm
   end subroutine mo2cart
 
   subroutine mo_write_basis_info(data,out_file)
@@ -851,4 +852,41 @@ contains
     end do
     write(out_file,'(A,/)') 'END_GTO'
   end subroutine mo_write_basis_info
+
+  subroutine mo_get_ao_ordering(data,srcorder,outorder,ao_indx)
+    !============================================================!
+    ! Wrapper to basis.get_ao_indx                               !
+    ! See documentation of that routine                          !
+    !------------------------------------------------------------!
+    ! Arguments                                                  !
+    ! data(in)     :: the molden data                            !
+    ! srcorder(in) :: input GTO ordering in data                 !
+    ! outorder(in) :: desired output GTO ordering                !
+    !------------------------------------------------------------!
+    ! Necessary conditions                                       !
+    ! data must be initialised with valid MO data.               !
+    ! srcorder and outorder must have the same shape             !
+    !============================================================!
+    use common, only: get_sort_index
+    use basis,  only: get_nsubshells, get_ao_indx
+
+    implicit none
+    type(mo_data), intent(in)               :: data
+    character(len=*), intent(in)            :: srcorder(:,:)
+    character(len=*), intent(in)            :: outorder(:,:)
+    integer,       intent(out), allocatable :: ao_indx(:)
+
+    integer                     :: ierr
+
+    if (.not. all(shape(srcorder)==shape(outorder))) then
+       call abort('mo_get_ao_ordering: srcorder and outorder do not have the same shape.')
+    end if
+
+    allocate(ao_indx(data%nbasis),stat=ierr)
+    if(ierr/=0) call abort('mo_get_ao_ordering: Failed to allocate ao_indx')
+
+    call get_ao_indx(data%nshell,srcorder,outorder,data%nbasis,ao_indx,data%is_cart)
+
+  end subroutine mo_get_ao_ordering
+
 end module mo

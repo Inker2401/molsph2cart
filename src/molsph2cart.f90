@@ -24,22 +24,37 @@
 !                        Author: Visagan Ravindran                             !
 !==============================================================================!
 program molsph2cart
-  use common, only: max_filepath
-  use mo
+  use common, only: max_filepath,abort,dp
+  use basis,  only: molden_cart_labels, gamess_cart_labels
+  use mo,     only: mo_data, mo_molden_read,mo2cart,mo_molden_write, mo_get_ao_ordering, mo_deallocate
+
   implicit none
+  ! Write out debugging file for orbitals in same format as GAMESS output
+  logical, parameter          :: debug_gamess=.false.
+  ! Diagonal of overlap matrix for un-normalised GTOs (norm)
+  real(dp), allocatable       :: overlp_diag(:)
 
   character(len=max_filepath) :: molden_file,filename
   type(mo_data)               :: current_data
+  integer                     :: ierr
 
   ! Get command line arguments
   if (command_argument_count()/=1) call print_help()
   call get_command_argument(1,molden_file)
   call mo_molden_read(current_data,trim(adjustl(molden_file)))
+
+  ! Read overlap for normalisation
+  filename=trim(adjustl(molden_file))//'.norm'
+  print '(A)', 'Reading unnormalised Cartesian overlap from: '//trim(filename)
+  call read_overlpd_pyscf(filename,current_data%nshell,overlp_diag)
   print '(A)', ' '
 
   ! Transform from spherical to Cartesian GTOs
-  call mo2cart(current_data)
+  call mo2cart(current_data,overlp_diag)
   print '(A)', ' '
+
+  deallocate(overlp_diag,stat=ierr)
+  if (ierr/=0) call abort('molsph2cart: Failed to deallocate overlp_diag')
 
   ! Write a new Molden file containing Cartesian Gaussians
   filename=trim(adjustl(molden_file))//'.cart'
@@ -47,9 +62,11 @@ program molsph2cart
   call mo_molden_write(current_data,trim(filename))
 
   ! Write GAMESS output
-  filename=trim(adjustl(molden_file))//'.gamess'
-  print '(A)', 'Writing Cartesian GTOs in GAMESS format to: '//trim(filename)
-  call write_gamess(current_data,trim(filename))
+  if (debug_gamess) then
+     filename=trim(adjustl(molden_file))//'.gamess'
+     print '(A)', 'Writing Cartesian GTOs in GAMESS format to: '//trim(filename)
+     call write_gamess(current_data,trim(filename))
+  end if
 
   ! Write HIPPO output
   filename=trim(adjustl(molden_file))//'.hippo'
@@ -61,6 +78,7 @@ program molsph2cart
   print '(A)', 'Writing Cartesian GTOs for use in PySCF: '//trim(filename)
   call write_hippo(current_data,trim(filename),pyscf=.true.)
 
+  call mo_deallocate(current_data)
 contains
 
   subroutine print_help
@@ -68,82 +86,81 @@ contains
 
     print '(A)', ' Usage: molden_sph2cart <moldenfile>'
     print '(A)', ' '
-    print '(A)', ' Note that Molden file must contain decontracted basis'
-    print '(A)', ' as contracted basis sets are not implemented.'
-
+    print '(A)', ' Note that Molden file must contain decontracted spherical'
+    print '(A)', ' GTO basis as contracted basis sets are not implemented.'
+    print '(A)', ' '
+    print '(A)', ' To normalise the GTOs, the diagonal of the overlap matrix'
+    print '(A)', ' for UN-NORMALISED Cartesian GTOs is read from <molden>.norm'
+    print '(A)', ' '
+    print '(A)', ' The order of basis functions follows the'
+    print '(A)', ' libcint library (https://github.com/sunqm/libcint/)'
+    print '(A)', ' as used in PySCF.'
+    print '(A)', ' See more details: (https://pyscf.org/user/gto.html#ordering-of-basis-functions)'
+    stop
   end subroutine print_help
 
-  subroutine get_ao_ordering(data,srcorder,outorder,ao_indx)
-    !============================================================!
-    ! Gets the sorting index that orders subshells of a given    !
-    ! from one order to another. This overall order stays        !
-    ! the same, i.e.                                             !
-    !   1) atom                                                  !
-    !   2) orbital angular momentum                              !
-    !   3) shells                                                !
-    !   4) subshells <-- This changes!                           !
-    ! The main purpose of this routine is to facilitate          !
-    ! interoperability between codes where the order of subshells!
-    ! may differ.                                                !
-    !                                                            !
-    ! srcorder and outorder are arrays of shape(nsubsh,maxshell) !
-    ! where the first dimension runs along angular momentum      !
-    ! subshells (e.g. px,py,pz) while the second along orbital   !
-    ! angular momentum.                                          !
-    !------------------------------------------------------------!
-    ! Arguments                                                  !
-    ! data(in)     :: the molden data                            !
-    ! srcorder(in) :: input GTO ordering in data                 !
-    ! outorder(in) :: desired output GTO ordering                !
-    !------------------------------------------------------------!
-    ! Necessary conditions                                       !
-    ! data must be initialised with valid MO data.               !
-    ! srcorder and outorder must have the same shape             !
-    !============================================================!
-    use common, only: get_sort_index
-    use basis,  only: get_nsubshells
-
+  subroutine read_overlpd_pyscf(filename,nshells,overlp_diag)
+    ! Reads the diagonal of the overlap from PySCF
+    ! from a formatted file where each row is the corresponding overlap.
+    ! NB: This assumes the same output order as PySCF.
+    use iso_fortran_env, only: IOSTAT_END
+    use common,          only: get_fileunit,stderr
+    use basis,           only: count_basis,maxshell,pyscf_cart_labels,get_ao_indx
     implicit none
-    type(mo_data), intent(in)               :: data
-    character(len=*), intent(in)            :: srcorder(:,:)
-    character(len=*), intent(in)            :: outorder(:,:)
-    integer,       intent(out), allocatable :: ao_indx(:)
+    character(len=*),     intent(in) :: filename
+    integer,              intent(in) :: nshells(:,:)
+    real(dp), allocatable,intent(out):: overlp_diag(:)
 
-    integer                     :: nsh,ncart
-    integer                     :: iatom,iangmom,ish
-    integer                     :: ao_start,ao_end
-    integer                     :: ierr
+    character(100)                   :: line
 
-    if (.not. all(shape(srcorder)==shape(outorder))) then
-       call abort('get_gamess_ordering: srcorder and outorder do not have the same shape.')
+    integer                          :: nbasis,i,iatom,n
+    character(len=maxshell)          :: subsh_label
+    character(len=2)                 :: sp
+    integer,        allocatable      :: ao_indx(:)
+    integer                          :: ovlp_file,ierr
+
+    call get_fileunit(ovlp_file)
+    open(unit=ovlp_file,file=filename,action='READ',form='FORMATTED',status='OLD',iostat=ierr)
+    if (ierr/=0) call abort('Error in read_overlpd_pyscf: Missing overlap file '//trim(filename))
+    ! Count the number of lines (basis functions) in the file
+    nbasis=0
+    do
+       read(ovlp_file,'(A)',iostat=ierr) line
+       if (ierr==IOSTAT_END) exit
+       nbasis = nbasis + 1
+    end do
+
+    if (nbasis/=count_basis(nshells,is_cart=.true.)) then
+       write(stderr,*) 'ERROR: Provided overlap has wrong dimensions'
+       write(stderr,*) 'Expected no. of basis functions= ',count_basis(nshells,is_cart=.true.)
+       call abort('Error in read_overlpd_pyscf: Incorrect number of basis functions for overlap')
     end if
 
-    allocate(ao_indx(data%nbasis),stat=ierr)
-    if(ierr/=0) call abort('get_gamess_ordering: Failed to allocate ao_indx')
+    allocate(overlp_diag(nbasis),stat=ierr)
+    if (ierr/=0) call abort('read_overlpd_pyscf: Failed to allocate overlp_diag')
+    allocate(ao_indx(nbasis),stat=ierr)
+    if (ierr/=0) call abort('read_overlpd_pyscf: Failed to allocate ao_indx')
 
-    ao_start=1
-    ! Loop around all GTO shells
-    do iatom=1,data%natoms
-       do iangmom=1,maxshell
-          nsh = data%nshell(iangmom,iatom)
-          if (nsh==0) cycle ! Empty shell
-          ncart = get_nsubshells(iangmom-1,is_cart=.true.)
-          ! For each shell, we have a set of of Cartesian functions
-          do ish=1,nsh
-             ! Set overall end of overall atomic orbital index
-             ao_end = ao_start + ncart - 1
-             ao_indx(ao_start:ao_end) = ao_start - 1 + &
-                  get_sort_index(ncart,len(srcorder),&
-                  srcorder(1:ncart,iangmom),outorder(1:ncart,iangmom))
+    ! Now read overlap for real
+    rewind(ovlp_file)
+    do i=1,nbasis
+       read(ovlp_file,*,iostat=ierr) n, sp, iatom, subsh_label, overlp_diag(i)
+       if (ierr/=0) call abort('read_overlpd_pyscf: Failed to read overlp_diag')
+    end do
 
-             ! Advance atomic orbital counter
-             ao_start = ao_start + ncart
-          end do ! ish
-       end do ! iangmom
-    end do ! iatom
-  end subroutine get_ao_ordering
+    close(ovlp_file)
+
+    ! Reorder overlap to internal Molden order of basis functions
+    call get_ao_indx(nshells,pyscf_cart_labels,molden_cart_labels,nbasis,ao_indx,is_cart=.true.)
+    overlp_diag = [(overlp_diag(ao_indx(i)), i=1,nbasis)]
+
+    deallocate(ao_indx,stat=ierr)
+    if (ierr/=0) call abort('read_overlpd_pyscf: Failed to deallocate ao_indx')
+
+  end subroutine read_overlpd_pyscf
 
   subroutine write_gamess(data,filename)
+    ! Write the molecular orbitals in the same output format as GAMESS.
     use common, only: get_fileunit, abort, lowercase
     use basis,  only: get_nsubshells
     use mo,     only: mo_write_basis_info, len_label
@@ -174,7 +191,7 @@ contains
     ! Atomic orbital labels are currently in MOLDEN order so we need to sort it
     ! and the actual coefficients according to GAMESS ordering.
     ! First, we get indices that sort atomic orbitals in GAMESS order...
-    call get_ao_ordering(data,molden_cart_labels,gamess_cart_labels,ao_indx)
+    call mo_get_ao_ordering(data,molden_cart_labels,gamess_cart_labels,ao_indx)
     ! and then reorder the labels.
     allocate(ao_labels(data%nbasis),stat=ierr)
     if (ierr/=0) call abort('write_gamess: Failed to allocate local ao_labels')
@@ -207,8 +224,11 @@ contains
   end subroutine write_gamess
 
   subroutine write_hippo(data,filename,pyscf)
-    use common, only: get_fileunit, abort, lowercase
-    use basis,  only: get_nsubshells
+    ! Write the transformed molecular orbitals for use in hippo.
+    ! This format is can also be used for PySCF but one needs to make sure
+    ! to un-normalise the Gaussians.
+    use common, only: get_fileunit, lowercase
+    use basis,  only: get_nsubshells, pyscf_cart_labels !,maxshell
     use mo,     only: mo_write_basis_info
 
     implicit none
@@ -222,6 +242,7 @@ contains
     integer,        allocatable :: ao_indx(:)
 
     integer :: imo,n
+    real(dp):: coeff
 
     integer :: ierr
 
@@ -240,10 +261,10 @@ contains
     ! Atomic orbital labels are currently in MOLDEN order so we need to sort it
     ! and the actual coefficients according to GAMESS/PySCF ordering.
     if (l_pyscf) then
-       call get_ao_ordering(data,molden_cart_labels,pyscf_cart_labels,ao_indx)
+       call mo_get_ao_ordering(data,molden_cart_labels,pyscf_cart_labels,ao_indx)
        write(out_file,'(A)') 'MOs with PySCF ordering of basis functions'
     else
-       call get_ao_ordering(data,molden_cart_labels,gamess_cart_labels,ao_indx)
+       call mo_get_ao_ordering(data,molden_cart_labels,gamess_cart_labels,ao_indx)
        write(out_file,'(A)') 'MOs with GAMESS ordering of basis functions'
     end if
 
@@ -303,8 +324,15 @@ contains
        write(out_file,'(A,"=",T10,13x,A5)') 'Spin', 'alpha' ! TODO Implement spin polarisation
        write(out_file,'(A,"=",T10,ES18.10)') 'Eng',data%eng(imo)
        write(out_file,'(A,"=",T10,ES18.10)') 'Occ',data%occ(imo)
+
        do n=1,data%nbasis
-          write(out_file,'(I5,1PE20.10)') n, data%coeffs(ao_indx(n),imo)
+          if (l_pyscf) then
+             ! PYSCF uses un-normalised Gaussians but internally (Moldens+GAMESS) we now have normalised GTOs
+             coeff = data%coeffs(ao_indx(n),imo) / sqrt(data%norm(ao_indx(n)))
+          else
+             coeff = data%coeffs(ao_indx(n),imo)
+          end if
+          write(out_file,'(I5,1PE20.10)') n, coeff
        end do
     end do
     close(out_file)

@@ -8,7 +8,7 @@ all: $(TEST_EXEC)
 # Dependencies for each executable (specify only name - will prepend path later)
 test_linalg_OBJS = common.o linalg.o linalg_$(LATYPE).o basis.o
 test_read_OBJS = common.o linalg.o linalg_$(LATYPE).o basis.o mo.o
-test_sort_OBJS = common.o linalg.o linalg_$(LATYPE).o basis.o mo.o
+test_sort_OBJS = common.o linalg.o linalg_$(LATYPE).o basis.o
 
 # Compile each test file
 %: %.f90
