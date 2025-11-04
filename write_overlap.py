@@ -11,7 +11,7 @@ import numpy.typing as npt
 from pyscf.tools import molden
 from pyscf.gto import Mole
 
-from molden2grid import read_hippo_header
+from hippo_utils import read_hippo_header
 
 # Basis set order
 gamess_cart_order = {
