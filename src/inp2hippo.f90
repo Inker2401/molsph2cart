@@ -22,7 +22,7 @@
 
 program inp2hippo
   use common, only: dp, max_filepath, abort, get_fileunit
-  use mo,     only: mo_data, mo_write_basis_info, mo_deallocate
+  use mo,     only: mo_data, mo_deallocate
 
   character(max_filepath) :: molden_file,gamess_file
   type(mo_data)           :: current_data
@@ -41,6 +41,14 @@ program inp2hippo
   ! and initialises data to Cartesian with GAMESS style ordering for labels.
   call init_modata(current_data,trim(molden_file))
 
+  ! Now read the coefficients from GAMESS
+  call read_gamess(current_data,trim(gamess_file))
+
+  ! Write hippo output
+  call write_hippo(current_data,trim(molden_file)//'.hippo')
+
+  ! Finished:)
+  call mo_deallocate(current_data)
 contains
 
   subroutine print_help
@@ -98,4 +106,78 @@ contains
     deallocate(ao_indx,stat=ierr)
     if (ierr/=0) call abort('init_modata: Failed to deallocate ao_indx')
   end subroutine init_modata
+
+  subroutine read_gamess(data,filename)
+    ! Read molecular orbital coefficients from GAMESS file
+    use iso_fortran_env, only: IOSTAT_END
+    implicit none
+    type(mo_data), intent(inout) :: data
+    character(len=*), intent(in) :: filename
+
+    character(200) :: line
+    integer :: gamess_file
+    integer :: nline,nleft,idum1,idum2,i,j
+    integer :: ierr
+
+    ! Make sure things are appropriately initialised for Cartesian!
+    if (.not.data%is_cart) call abort('read_gamess: Basis set not initialised in Cartesian coordinates!')
+
+    call get_fileunit(gamess_file)
+    open(unit=gamess_file,file=trim(filename),action='READ',form='FORMATTED',status='OLD',iostat=ierr)
+    if (ierr/=0) call abort('read_gamess: Failed to read '//trim(filename))
+    print '(A)', 'Reading GAMESS orbitals from '//trim(filename)
+
+    nline = data%nbasis/5
+    nleft = data%nbasis - 5*nline
+
+    do
+       read(gamess_file,'(A)',iostat=ierr) line
+       if (index(trim(line),'$VEC')>0) exit
+       if (ierr==IOSTAT_END) call abort('read_gamess: Reached EOF without finding orbitals')
+    end do
+
+    do i=1,data%num_mo
+
+       do j=1,nline
+          read(gamess_file,*,iostat=ierr) idum1,idum2, data%coeffs(5*j-4:5*j,i)
+          if (ierr/=0) call abort('read_gamess: Could not read MO coefficients')
+       end do
+
+       if (nleft>0) then
+          read(gamess_file,*,iostat=ierr) idum1,idum2, data%coeffs(5*j-4:data%nbasis,i)
+       end if
+    end do
+
+    close(gamess_file)
+  end subroutine read_gamess
+
+  subroutine write_hippo(data,filename)
+    use mo, only: mo_write_basis_info
+    implicit none
+    type(mo_data), intent(inout) :: data
+    character(len=*), intent(in) :: filename
+
+    integer :: hippo_file,n,i
+    integer :: ierr
+
+    ! Make sure things are appropriately initialised for Cartesian!
+    if (.not.data%is_cart) call abort('read_gamess: Basis set not initialised in Cartesian coordinates!')
+
+    call get_fileunit(hippo_file)
+    open(unit=hippo_file,file=trim(filename),action='WRITE',form='FORMATTED',status='REPLACE',iostat=ierr)
+    if (ierr/=0) call abort('write_hippo: Failed to write '//trim(filename))
+    print '(A)', 'Writing hippo orbitals from '//trim(filename)
+
+    do i=1,data%num_mo
+       write(hippo_file,'(5x,A,1x,I5)') 'MO',i
+       write(hippo_file,'(A,"=",T10,13x,A5)') 'Spin', 'alpha' ! TODO Implement spin polarisation
+       write(hippo_file,'(A,"=",T10,ES18.10)') 'Eng',data%eng(i)
+       write(hippo_file,'(A,"=",T10,ES18.10)') 'Occ',data%occ(i)
+
+       do n=1,data%nbasis
+          write(hippo_file,'(I5,1PE20.10)') n, data%coeffs(n,i)
+       end do
+    end do
+    close(hippo_file)
+  end subroutine write_hippo
 end program inp2hippo
