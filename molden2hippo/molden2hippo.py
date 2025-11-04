@@ -34,8 +34,8 @@ def write_mol_info(mol_in: mole.Mole):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Write the diagonal of overlap matrix for un-normalised Cartesian GTOs.',
-        prog='write_overlap.py',
+        description='Convert molecular orbitals from spherical to Cartesian GTO in molden.',
+        prog='molden2hippo.py',
         usage='%(prog)s <molden_file>'
     )
 
@@ -71,9 +71,7 @@ if __name__ == '__main__':
     mf = scf.RHF(mol)
     mf.mo_coeff = mo_coeff
     mf.mo_occ = mo_occ
-    mf.kernel(
-        dm0=mf.make_rdm1(mo_coeff, mo_occ)
-    )
+    mf.mo_energy = mo_engs
 
     py2gms(mf, f'{seedname}.inp')
     print('---------------------------------------------------')
