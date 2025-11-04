@@ -64,12 +64,18 @@ export LATYPE
 
 .PHONY: all default molsph2cart test doc clean test-clean doc-clean veryclean
 
-.DEFAULT_GOAL := molsph2cart
+.DEFAULT_GOAL := default
 
-all: molsph2cart test
+all: default test
+
+default: prereq
+	$(MAKE) -C src all
 
 molsph2cart: prereq
 	$(MAKE) -C src molsph2cart
+
+inp2hippo: prereq
+	$(MAKE) -C src inp2hippo
 
 test: prereq
 	$(MAKE) -C test all

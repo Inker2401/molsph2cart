@@ -2,7 +2,7 @@
 
 OBJS=basis.o common.o linalg.o linalg_$(LATYPE).o mo.o
 
-all: molsph2cart
+all: molsph2cart inp2hippo
 
 molsph2cart: molsph2cart.f90 prereq
 	$(F90) $(FFLAGS) $(LINALG_FLAGS) $(OBJS) $< -o ../molsph2cart
