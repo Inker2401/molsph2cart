@@ -3,7 +3,7 @@ import numpy as np
 import numpy.typing as npt
 from pyscf.gto import mole
 
-__all__ == ['get_nsubsh', 'read_hippo_header', 'read_hippo']
+# __all__ == ['get_nsubsh', 'read_hippo_header', 'read_hippo']
 
 
 def get_nsubsh(l: int, is_sph=False) -> int:
