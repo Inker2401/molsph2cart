@@ -18,7 +18,18 @@ gamess_cart_order = {
     0: np.array(['S']),
     1: np.array(['X', 'Y', 'Z']),
     2: np.array(['XX', 'YY', 'ZZ', 'XY', 'XZ', 'YZ']),
-    3: np.array(['XXX', 'YYY', 'ZZZ', 'XXY', 'XXZ', 'XYY', 'YYZ', 'XZZ', 'YZZ', 'XYZ'])
+    3: np.array(['XXX', 'YYY', 'ZZZ', 'XXY', 'XXZ', 'XYY', 'YYZ', 'XZZ', 'YZZ', 'XYZ']),
+    4: np.array([
+        'XXXX', 'YYYY', 'ZZZZ',
+        'XXXY', 'XXXZ', 'XYYY', 'YYYZ',
+        'XZZZ', 'YZZZ', 'XXYY', 'XXZZ',
+        'YYZZ', 'XXYZ', 'XYYZ', 'XYZZ'
+    ]),
+    5: np.array([
+        'XXXXX', 'YYYYY', 'ZZZZZ', 'XXXXY', 'XXXXZ', 'XYYYY', 'YYYYZ',
+        'XZZZZ', 'YZZZZ', 'XXXYY', 'XXXZZ', 'XXYYY', 'YYYZZ', 'XXZZZ',
+        'YYZZZ', 'XXXYZ', 'XYYYZ', 'XYZZZ', 'XXYYZ', 'XXYZZ', 'XYYZZ'
+    ])
 }
 
 pyscf_cart_order = {0: [], 1: [], 2: [], 3: [], 4: []}
