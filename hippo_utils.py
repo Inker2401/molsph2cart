@@ -1,9 +1,57 @@
+from collections import defaultdict
 from typing import Tuple
 import numpy as np
 import numpy.typing as npt
 from pyscf.gto import mole
 
 # __all__ == ['get_nsubsh', 'read_hippo_header', 'read_hippo']
+
+LLABELS = ('s', 'p', 'd', 'f', 'g', 'h')
+
+
+def get_shell_per_atom(mol_in: mole.Mole):
+    """Get number of primitives in each atom for each angular momentum l."""
+    nshells_per_atom = defaultdict(lambda: defaultdict(int))
+    maxl = 0
+    for b in mol_in._bas:
+        iatom, l = b[0], b[1]
+        maxl = max(maxl, l)
+        nshells_per_atom[iatom][l] += 1
+    return nshells_per_atom, maxl
+
+
+def write_mol_info(mol_in: mole.Mole):
+    """Write information to STDOUT about molecular data"""
+    print('Number of atoms:' + ' '*14 + f'{mol_in.natm:5n}')
+    print(' '*22 + 'Atomic Contents(AU)')
+    print('iatom  species  '+' '*18+'position')
+    pos = mol_in.atom_coords()
+    for iatom in range(mol_in.natm):
+        sp = mol_in.atom_symbol(iatom)
+        x, y, z = pos[iatom]
+        print(f'{iatom+1:>5n}     {sp:>3s}',
+              (3*'{:14.8f}').format(x, y, z))
+    print(' ')
+
+    nshells_per_atom, maxl = get_shell_per_atom(mol_in)
+
+    # Print number of shells/primitives in pretty format
+    print(' '*22 + 'Number of Shells')
+    header = f"{'iatom':5}  {'species':7}".ljust(29)
+    print(header, end=' ')
+    for l in LLABELS[:maxl+1]:
+        print(f"{l:>5}", end=' ')
+    print(' ')
+
+    for iatom in range(mol_in.natm):
+        atom_sh = nshells_per_atom[iatom]
+        sp = mol_in.atom_symbol(iatom)
+        line = f'{iatom+1:5d}{" "*5}{sp:2}'.ljust(29)
+        print(line, end=' ')
+        for l in atom_sh:
+            print(f'{nshells_per_atom[l][iatom]:5d}', end=' ')
+        print(' ')
+    print(f'Number of basis functions: {mol_in.nao:5n}')
 
 
 def get_nsubsh(l: int, is_sph=False) -> int:
@@ -66,9 +114,9 @@ def read_hippo_header(hippofile: str,
 
     Parameters
     ----------
-    hippofile : str
+    hippofile: str
         file to read
-    is_cart : bool
+    is_cart: bool
         is Cartesian basis?
 
     Returns
@@ -237,9 +285,9 @@ def read_hippo(hippofile: str,
 
     Parameters
     ----------
-    hippofile : str
+    hippofile: str
         file to read.
-    is_cart : bool
+    is_cart: bool
         is Cartesian basis?
 
     Returns

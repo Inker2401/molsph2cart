@@ -35,61 +35,6 @@ VERBOSE = True
 CHECK_CART_MOLDEN = False
 
 
-def read_molden(moldenfile: str, verbose: bool = True) -> \
-        Tuple[mole.Mole, npt.NDArray[np.float64],
-              npt.NDArray[np.float64],
-              npt.NDArray[np.float64]]:
-    """Read data from a molden file.
-
-    Parameters
-    ----------
-    moldenfile : str
-        file to read.
-    verbose : bool
-        output information extracted from file.
-
-    Returns
-    -------
-    mole.Mole
-        molden data
-    engs: npt.NDArray
-        energy of orbitals
-    mo_coeffs: npt.NDArray
-        coefficients of molecular orbitals (ao,mo)
-    occs: npt.NDArray
-        occupancies of molecular orbitals
-    """
-
-    # Read the molden file.
-    mol, engs, mo_coeffs, occs, *_ = molden.load(moldenfile)
-
-    if verbose is True:
-        print(f'Read MOLDEN molecular orbitals from: {moldenfile}')
-        print('Number of atoms:' + ' '*14 + f'{mol.natm:5n}')
-        print('')
-
-        print(' '*22 + 'Atomic Contents(AU)')
-        print('iatom  species   mass'+' '*18+'postion')
-
-    pos = mol.atom_coords()
-    masses = mole.atom_mass_list(mol)
-    for iatom in range(mol.natm):
-        symb = mol.atom_symbol(iatom)
-        x, y, z = pos[iatom]
-        if verbose is True:
-            print(f'{iatom+1:>5n}     {symb:>3s}   {masses[iatom]:5.2f}',
-                  (3*'{:14.8f}').format(x, y, z))
-    if verbose is True:
-        print('')
-        if mol.cart is True:
-            print('Basis type: Cartesian')
-        else:
-            print('Basis type: Spherical')
-        print(f'Number of basis functions: {mol.nao_nr():5n}')
-
-    return mol, engs, mo_coeffs, occs
-
-
 def calc_grid_dens(mol: mole.Mole, mo_coeffs: npt.NDArray[np.float64],
                    mo_occs: npt.NDArray[np.float64],
                    coords: npt.NDArray[np.float64]) -> Tuple[npt.NDArray[np.float64], np.float64]:
@@ -217,20 +162,29 @@ if __name__ == '__main__':
         sph_mol, sph_engs, sph_coeffs, sph_occs = read_hippo(sph_file,
                                                              is_cart=False)
     else:
-        sph_mol, sph_engs, sph_coeffs, sph_occs = read_molden(sph_file,
-                                                              verbose=VERBOSE)
+        sph_mol, sph_engs, sph_coeffs, sph_occs = molden.load(sph_file)
+
+    if VERBOSE is True:
+        print(f'Read MOs in spherical GTOs from: {sph_file}')
+        write_mol_info(sph_mol)
     print('')
 
     # 30/10/2025: Not needed anymore since we obtain this from the hippo file.
     if CHECK_CART_MOLDEN is True:
-        cart_mol, cart_engs, cart_coeffs, cart_occs = read_molden(cart_file,
-                                                                  verbose=VERBOSE)
+        cart_mol, cart_engs, cart_coeffs, cart_occs = molden.load(cart_file)
+        if VERBOSE is True:
+            print(f'Read test MOs in Cartesian GTOs from: {cart_file}')
+            write_mol_info(cart_mol)
         if not (cart_engs == sph_engs).all():
             raise AssertionError('Cartesian MOs have different energies')
         if not (cart_occs == sph_occs).all():
             raise AssertionError('Cartesian MOs have different energies')
 
     hippo_mol, hippo_engs, hippo_coeffs, hippo_occs = read_hippo(hippo_file)
+    if VERBOSE is True:
+        print(f'Read MOs in spherical GTOs from: {hippo_file}')
+        write_mol_info(hippo_mol)
+
     if not (sph_engs == hippo_engs).all():
         raise AssertionError('Hippo MOs have different energies')
     if not (sph_occs == hippo_occs).all():

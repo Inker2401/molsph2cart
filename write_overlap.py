@@ -199,79 +199,79 @@ def write_overlp_diag(filename: str,
 #     print('Obtained: ', *pyscf_cart_order[l][indx])
 #     print(' ')
 
-parser = argparse.ArgumentParser(
-    description='Write the diagonal of overlap matrix for un-normalised Cartesian GTOs.',
-    prog='write_overlap.py',
-    usage='%(prog)s <molden_file>'
-)
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(
+        description='Write the diagonal of overlap matrix for un-normalised Cartesian GTOs.',
+        prog='write_overlap.py',
+        usage='%(prog)s <molden_file>'
+    )
 
-parser.add_argument(
-    'molden_file',
-    type=str,
-    help='MOLDEN containing molecular orbitals in spherical GTOs',
-    nargs='?'
-)
+    parser.add_argument(
+        'molden_file',
+        type=str,
+        help='MOLDEN containing molecular orbitals in spherical GTOs',
+        nargs='?'
+    )
 
-parser.add_argument(
-    '--write-full',
-    action='store_true',
-    help='Write full normalised overlap matrix in GAMESS style format.'
-)
+    parser.add_argument(
+        '--write-full',
+        action='store_true',
+        help='Write full normalised overlap matrix in GAMESS style format.'
+    )
 
-parser.add_argument(
-    '--pp',
-    action='store_true',
-    help='Using pre-processed file instead of Molden format'
-)
+    parser.add_argument(
+        '--pp',
+        action='store_true',
+        help='Using pre-processed file instead of Molden format'
+    )
 
-args = parser.parse_args()
-molden_file = args.molden_file
-write_overlp_file = args.write_full
+    args = parser.parse_args()
+    molden_file = args.molden_file
+    write_overlp_file = args.write_full
 
-# Read molden to get basis sets and atomic positions
-if args.pp is True:  # Pre-processing 03/11/2025
-    # Using custom pre-processing format to deal with l>=5.
-    mol, *_ = read_hippo_header(molden_file, is_cart=False)
+    # Read molden to get basis sets and atomic positions
+    if args.pp is True:  # Pre-processing 03/11/2025
+        # Using custom pre-processing format to deal with l>=5.
+        mol, *_ = read_hippo_header(molden_file, is_cart=False)
 
-    # Strip pp from out-seed.
-    out_seed = molden_file.split('.pp')[0]
-else:
-    mol, *_ = molden.load(molden_file)
-    out_seed = molden_file
-if mol.cart is False:
-    # Have spherical Molden so create new Mole with Cartesian
-    atom_str = mol._atom
-    basis_dict = mol._basis
-    mol = Mole()
+        # Strip pp from out-seed.
+        out_seed = molden_file.split('.pp')[0]
+    else:
+        mol, *_ = molden.load(molden_file)
+        out_seed = molden_file
+    if mol.cart is False:
+        # Have spherical Molden so create new Mole with Cartesian
+        atom_str = mol._atom
+        basis_dict = mol._basis
+        mol = Mole()
 
-    mol.atom = atom_str
-    mol.basis = basis_dict
-    mol.cart = True
-    mol.unit = 'B'
-    mol.build()
+        mol.atom = atom_str
+        mol.basis = basis_dict
+        mol.cart = True
+        mol.unit = 'B'
+        mol.build()
 
-ao_lbls = mol.ao_labels(fmt=False)
-overlp = mol.intor('int1e_ovlp')
-norm = overlp.diagonal()
-print('Number of Cartesian basis functions: ', overlp.shape[0])
-write_overlp_diag(f'{out_seed}.norm', norm, ao_lbls)
-print('Overlap diagonal written to: ', f'{out_seed}.norm')
+    ao_lbls = mol.ao_labels(fmt=False)
+    overlp = mol.intor('int1e_ovlp')
+    norm = overlp.diagonal()
+    print('Number of Cartesian basis functions: ', overlp.shape[0])
+    write_overlp_diag(f'{out_seed}.norm', norm, ao_lbls)
+    print('Overlap diagonal written to: ', f'{out_seed}.norm')
 
-if write_overlp_file is True:
-    # In PYSCF, un-normalised Cartesians are used.
-    # When reading from the Molden file, PySCF divides the coefficients
-    # by the square root of the norm to make these un-normalised.
-    # Write the overlap in GAMESS style, making sure to normalise the overlap
-    # appropriately as a result.
-    # See discussion at: https://github.com/pyscf/pyscf/discussions/3027
-    overlp_norm = np.einsum('ij,i,j->ij', overlp, 1/np.sqrt(norm),
-                            1/np.sqrt(norm))
+    if write_overlp_file is True:
+        # In PYSCF, un-normalised Cartesians are used.
+        # When reading from the Molden file, PySCF divides the coefficients
+        # by the square root of the norm to make these un-normalised.
+        # Write the overlap in GAMESS style, making sure to normalise the overlap
+        # appropriately as a result.
+        # See discussion at: https://github.com/pyscf/pyscf/discussions/3027
+        overlp_norm = np.einsum('ij,i,j->ij', overlp, 1/np.sqrt(norm),
+                                1/np.sqrt(norm))
 
-    # Get sorting for GAMESS and then write overlap.
-    mol_nsh = get_nshells(mol)
-    sort_indx = sort_ao2gamess(mol_nsh, overlp.shape[0])
-
-    ovlp_file = f'{out_seed}.ovlp'
-    write_overlap_gamess(ovlp_file, overlp_norm, ao_lbls, sort_indx,
-                         full_overlap=False)
-    print(f'Normalised overlap written to {ovlp_file}')
+        # Get sorting for GAMESS and then write overlap.
+        mol_nsh = get_nshells(mol)
+        sort_indx = sort_ao2gamess(mol_nsh, overlp.shape[0])
+        ovlp_file = f'{out_seed}.ovlp'
+        write_overlap_gamess(ovlp_file, overlp_norm, ao_lbls, sort_indx,
+                             full_overlap=False)
+        print(f'Normalised overlap written to {ovlp_file}')
