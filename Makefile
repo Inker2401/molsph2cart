@@ -74,9 +74,6 @@ default: prereq
 molsph2cart: prereq
 	$(MAKE) -C src molsph2cart
 
-inp2hippo: prereq
-	$(MAKE) -C src inp2hippo
-
 test: prereq
 	$(MAKE) -C test all
 
