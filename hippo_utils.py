@@ -49,7 +49,7 @@ def write_mol_info(mol_in: mole.Mole):
         line = f'{iatom+1:5d}{" "*5}{sp:2}'.ljust(29)
         print(line, end=' ')
         for l in atom_sh:
-            print(f'{nshells_per_atom[l][iatom]:5d}', end=' ')
+            print(f'{atom_sh[l]:5d}', end=' ')
         print(' ')
     print(f'Number of basis functions: {mol_in.nao:5n}')
 
@@ -183,10 +183,9 @@ def read_hippo_header(hippofile: str,
     # Parse NGTO section to get number of shells for each atom.
     section = _extract_header(header, 'NGTOS')
 
-    anglabels = ['s', 'p', 'd', 'f', 'g', 'h']
     maxshell = 0
     for line in section:
-        maxshell = max(maxshell, anglabels.index(line.split()[2]))
+        maxshell = max(maxshell, LLABELS.index(line.split()[2]))
     # Increment since we want to include endpoint
     maxshell += 1
 
@@ -194,7 +193,7 @@ def read_hippo_header(hippofile: str,
     for line in section:
         iatom, cur_atom, anglbl, n = line.split()
         iatom = int(iatom)-1
-        l = anglabels.index(anglbl)
+        l = LLABELS.index(anglbl)
         nshells[iatom, l] = n
 
     # DEBUG Read header
@@ -216,9 +215,9 @@ def read_hippo_header(hippofile: str,
         start = end + 1
         end = start + np.sum(nshells[iatom]) * 2
         for line in section[start: end]:
-            if line.split()[0] in anglabels:
+            if line.split()[0] in LLABELS:
                 # Have shell label
-                l = anglabels.index(line.split()[0])
+                l = LLABELS.index(line.split()[0])
                 if cur_l != l:
                     # Reset shell counter
                     n = 0
