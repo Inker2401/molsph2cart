@@ -24,9 +24,10 @@
 !                        Author: Visagan Ravindran                             !
 !==============================================================================!
 program molsph2cart
-  use common, only: max_filepath,abort,dp
+  use common, only: max_filepath,abort,dp,get_fileunit
   use basis,  only: molden_cart_labels, gamess_cart_labels
-  use mo,     only: mo_data, mo_molden_read,mo2cart,mo_molden_write, mo_get_ao_ordering, mo_deallocate
+  use mo,     only: mo_data, mo_molden_read, mo2cart, mo_write_basis_info,&
+       mo_molden_write, mo_get_ao_ordering, mo_deallocate
 
   implicit none
   ! Write out debugging file for orbitals in same format as GAMESS output
@@ -34,19 +35,29 @@ program molsph2cart
   ! Diagonal of overlap matrix for un-normalised GTOs (norm)
   real(dp), allocatable       :: overlp_diag(:)
 
-  character(len=max_filepath) :: molden_file,filename
+  logical                     :: ppmode ! Pre-processing
+  character(len=max_filepath) :: molden_file,ovlp_filename,filename
   type(mo_data)               :: current_data
   integer                     :: ierr
 
   ! Get command line arguments
-  if (command_argument_count()/=1) call print_help()
-  call get_command_argument(1,molden_file)
+  call get_args()
+
+  ! Read Moldenfile
   call mo_molden_read(current_data,trim(adjustl(molden_file)))
+  print '(A)', ' '
+
+  if (ppmode) then ! Pre-processing mode 03/11/2025
+     ! If pre-processing, simply write the spherical header which PySCF needs and stop.
+     filename=trim(adjustl(molden_file))//'.pp'
+     call write_pp_file(current_data,trim(filename))
+     call mo_deallocate(current_data)
+     print '(A)', ' Pre-processing file written. Halting program...'
+     stop 0
+  end if
 
   ! Read overlap for normalisation
-  filename=trim(adjustl(molden_file))//'.norm'
-  print '(A)', 'Reading unnormalised Cartesian overlap from: '//trim(filename)
-  call read_overlpd_pyscf(filename,current_data%nshell,overlp_diag)
+  call read_overlpd_pyscf(ovlp_filename,current_data%nshell,overlp_diag)
   print '(A)', ' '
 
   ! Transform from spherical to Cartesian GTOs
@@ -79,18 +90,72 @@ program molsph2cart
   call write_hippo(current_data,trim(filename),pyscf=.true.)
 
   call mo_deallocate(current_data)
+
 contains
+
+  subroutine get_args
+    implicit none
+    logical :: have_molden, have_ovlp, getval
+    integer :: nargs,iarg,status
+    character(max_filepath) :: arg
+
+    nargs=command_argument_count()
+    if (nargs==0) call print_help()
+
+    molden_file=''; ovlp_filename=''; ppmode=.false.
+    have_molden=.false.; have_ovlp=.false.; getval=.false.
+
+    do iarg=1,nargs
+       call get_command_argument(iarg,arg,status=status)
+       if (getval) then
+          ! Read overlap
+          if (status==-1) call abort('Overlap filename truncted. Increase file_maxpath or use shorter path')
+          ovlp_filename=trim(adjustl(arg))
+          have_ovlp=.true.
+          getval=.false.
+       else
+          select case (trim(arg))
+          case ('-h', '--help')
+             call print_help()
+          case ('-o', '--overlap')
+             if (have_ovlp) call abort('Argument Error: Overlap specified twice')
+             getval=.true. ! Next argument is overlap file
+          case ('-pp', '--pp')
+             ppmode=.true.
+          case default
+             ! Molden filename
+             if (have_molden) call abort('Argument Error: Molden specified twice')
+             if (status==-1) call abort('Molden filename truncted. Increase file_maxpath or use shorter path')
+             molden_file=trim(adjustl(arg))
+             have_molden=.true.
+          end select
+       end if
+    end do
+    if (.not.have_molden) call abort('Argument Error: No Molden file specified')
+
+    ! Use default overlap filename if nothing provided
+    if (.not.have_ovlp) ovlp_filename=trim(adjustl(molden_file))//'.norm'
+
+  end subroutine get_args
 
   subroutine print_help
     implicit none
 
-    print '(A)', ' Usage: molden_sph2cart <moldenfile>'
+    print '(A)', ' Usage: molden_sph2cart [options] <moldenfile>'
+    print '(A)', ' '
+    print '(A)', ' Options'
+    print '(A)', '    -pp, --pp: pre-processing mode'
+    print '(A)', '           This is necessary as PySCF will not read Molden greater than 5'
+    print '(A)', '    -o, --overlap <overlapfile>'
+    print '(A)', '           Overlap file to use (Default: <moldenfile>.norm)'
+    print '(A)', '    -h, --help'
+    print '(A)', '           Print this help message'
     print '(A)', ' '
     print '(A)', ' Note that Molden file must contain decontracted spherical'
     print '(A)', ' GTO basis as contracted basis sets are not implemented.'
     print '(A)', ' '
     print '(A)', ' To normalise the GTOs, the diagonal of the overlap matrix'
-    print '(A)', ' for UN-NORMALISED Cartesian GTOs is read from <molden>.norm'
+    print '(A)', ' for UN-NORMALISED Cartesian GTOs is read from <overlapfile>'
     print '(A)', ' '
     print '(A)', ' The order of basis functions follows the'
     print '(A)', ' libcint library (https://github.com/sunqm/libcint/)'
@@ -118,6 +183,8 @@ contains
     character(len=2)                 :: sp
     integer,        allocatable      :: ao_indx(:)
     integer                          :: ovlp_file,ierr
+
+    print '(A)', 'Reading unnormalised Cartesian overlap from: '//trim(filename)
 
     call get_fileunit(ovlp_file)
     open(unit=ovlp_file,file=filename,action='READ',form='FORMATTED',status='OLD',iostat=ierr)
@@ -163,7 +230,7 @@ contains
     ! Write the molecular orbitals in the same output format as GAMESS.
     use common, only: get_fileunit, abort, lowercase
     use basis,  only: get_nsubshells
-    use mo,     only: mo_write_basis_info, len_label
+    use mo,     only: len_label
 
     implicit none
 
@@ -229,7 +296,6 @@ contains
     ! to un-normalise the Gaussians.
     use common, only: get_fileunit, lowercase
     use basis,  only: get_nsubshells, pyscf_cart_labels !,maxshell
-    use mo,     only: mo_write_basis_info
 
     implicit none
 
@@ -340,4 +406,45 @@ contains
     deallocate(ao_indx,stat=ierr)
     if (ierr/=0) call abort('write_hippo: Failed to deallocate ao_indx')
   end subroutine write_hippo
+
+  subroutine write_pp_file(data,filename)
+    ! Writes pre-processing file with spherical, basis set and orbitals in PySCF order.
+    use basis, only: molden_sph_labels, pyscf_sph_labels
+    implicit none
+    type(mo_data), intent(in)   :: data
+    character(len=*),intent(in) :: filename
+    integer                     :: pp_file,imo,n
+
+    integer,        allocatable :: ao_indx(:)
+    integer                     :: ierr
+
+    call get_fileunit(pp_file)
+
+    ! Order orbitals a la PySCF
+    if (data%is_cart) then
+       call abort('write_pp_file: Orbitals should be in spherical basis set')
+    end if
+    print '(A)',  ' Writing spherical GTO for pre-processing in PySCF format to '//trim(filename)
+
+    open(unit=pp_file,file=filename,action='WRITE',form='FORMATTED',status='REPLACE',iostat=ierr)
+    call mo_write_basis_info(data,pp_file)
+
+    call mo_get_ao_ordering(data,molden_sph_labels,pyscf_sph_labels,ao_indx)
+    write(pp_file,'(A)') 'MOs with PySCF ordering of basis functions'
+
+    do imo=1,data%num_mo
+       write(pp_file,'(5x,A,1x,I5)') 'MO',imo
+       write(pp_file,'(A,"=",T10,13x,A5)') 'Spin', 'alpha' ! TODO Implement spin polarisation
+       write(pp_file,'(A,"=",T10,ES18.10)') 'Eng',data%eng(imo)
+       write(pp_file,'(A,"=",T10,ES18.10)') 'Occ',data%occ(imo)
+
+       do n=1,data%nbasis
+          write(pp_file,'(I5,1PE20.10)') n, data%coeffs(ao_indx(n),imo)
+       end do
+    end do
+    close(pp_file)
+
+    deallocate(ao_indx,stat=ierr)
+    if (ierr/=0) call abort('write_pp_file: Failed to deallocate ao_indx')
+  end subroutine write_pp_file
 end program molsph2cart

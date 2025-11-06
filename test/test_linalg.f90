@@ -3,8 +3,8 @@ program test_linalg
   use linalg
 
   implicit none
-  integer ,parameter :: lmax=3
-  real(dp),parameter :: zerotol=1e-10_dp
+  integer ,parameter :: lmax=5
+  real(dp),parameter :: zerotol=5e-10_dp
   real(dp),dimension(3,3) :: testA,testB,testC,expC
   integer            :: l
   logical            :: have_issues

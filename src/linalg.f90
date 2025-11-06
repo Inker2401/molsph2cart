@@ -59,7 +59,7 @@ module linalg
 
 contains
 
-    subroutine print_mat(A,zerotol)
+  subroutine print_mat(A,zerotol)
     !============================================================!
     ! Prints a matrix in a pretty format. Any entry less than    !
     ! zerotol is printed as a zero instead.                      !

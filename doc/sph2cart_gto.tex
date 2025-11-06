@@ -42,6 +42,10 @@ numbers=none
 \newcommand{\ccar}{\mathsf{c}_\mathrm{cart}}
 \newcommand{\mat}[1]{\spalignmat{#1}}
 
+\newcommand{\gamess}{\textsc{GAMESS}}
+\newcommand{\hippo}{\textsc{hippo}}
+\newcommand{\pyscf}{\textsc{PySCF}}
+\newcommand{\sympy}{\textsc{Sympy}}
 
 \setkomafont{subtitle}{\Large}
 \setkomafont{author}{\large}
@@ -58,7 +62,7 @@ numbers=none
 
 \section{Introduction for the Solid-State Physicist}
 Within Kohn-Sham (KS) density functional theory (DFT), one has a non-interacting system with subject to an effective mean-field potential,
-the KS potential $v_s(\vec{r})$  giving rise to single-particle equations of the form (spin indices surpressed for brevity)
+the KS potential $v_s(\vec{r})$  giving rise to single-particle equations of the form (spin indices suppressed for brevity)
 \begin{equation}
     \left(-\frac{1}{2}\nabla^2+v_s(\vec{r})\right)\mor{i}{r} = \varepsilon_i \mor{i}{r},
 \end{equation}
@@ -209,7 +213,7 @@ The diagonal of the overlap for unnormalized Cartesian GTOs is thus
 \end{equation}
 
 \section{Calculating the Density on a Grid}
-The best way to test the density is to simply calculate it on a grid using the spherical GTOs and Cartesian GTOs. \textsc{PySCF} contains a basis set library that will get the atomic orbitals on a grid. This can be used to calculate the density on a grid and check normalisation.
+The best way to test the density is to simply calculate it on a grid using the spherical GTOs and Cartesian GTOs. \pyscf\ contains a basis set library that will get the atomic orbitals on a grid. This can be used to calculate the density on a grid and check normalisation.
 
 We will use the convention of Latin indices $i,j,\ldots$ for molecular orbitals and Greek indices $\mu,\nu,\ldots$ for the atomic orbitals that comprise the basis set of $\mathcal{N}$ functions. In the following discussion
 We first begin by calculating the density matrix
@@ -239,7 +243,7 @@ so that we obtain
 \begin{equation}
     N_e = \int \rho(\vec{r})~\intd{r} = \sum_{\mu}\sum_\nu  \Gamma_{\mu\nu } S_{\mu\nu}.
 \end{equation}
-Below we give the Python code to accomplish this using \textsc{PySCF}:
+Below we give the Python code to accomplish this using \pyscf\:
 \lstinputlisting[style=python,mathescape]{calc_grid_dens.py}
 
 \clearpage
@@ -254,8 +258,8 @@ Alternatively, we note that we can take the transpose of both sides of the previ
     \mathbf{c}_\mathrm{sph}^{l,T} \mathcal{T}_l^T.
     \label{eq:trans_actual}
 \end{equation}
-The reason for this (initially weird) choice is due to the fact that $\mathcal{T}_l^T $ is a matrix whose rows gives the coefficients of the corresponding spherical harmonic in terms of Cartesian basis functions.
-This also makes it particularly easy to program up, especially with a judicious choice of orbital ordering\footnote{If Cartesian orbitals are ordered `alphabetically', i.e. $x^4=\texttt{xxxx}$ precedes $x^4y=\texttt{xxxy}$, Sympy will return expressions in the same order, thereby effectively allowing automatic generation of the matrices.}.
+The reason for this (initially weird) choice is due to the fact that $\mathcal{T}_l^T $ is a matrix whose rows gives the coefficients of the corresponding spherical harmonic (see appendix \ref{appendix:real_sph_harm}) in terms of Cartesian basis functions.
+This also makes it particularly easy to program up, especially with a judicious choice of orbital ordering\footnote{If Cartesian orbitals are ordered `alphabetically', i.e. $x^4=\texttt{xxxx}$ precedes $x^4y=\texttt{xxxy}$, \sympy\ will return expressions in the same order, thereby effectively allowing automatic generation of the matrices.}.
 
 To see, consider the case of $l=2$. The real spherical harmonics are
 \begin{align}
@@ -294,7 +298,7 @@ Transforming according to Eq.~\eqref{eq:trans_actual} gives \textit{un-normalise
 \begin{equation}
     \psi_i(\vec{r}) = \sum_\mu c_{i\mu}^\mathrm{unnorm} \chi^\mathrm{unnorm}_\mu(\vec{r}).
 \end{equation}
-On the other hand, when reading a \texttt{MOLDEN} file, the orbitals should always be normalised and likewise \textsc{GAMESS} and \textsc{hippo} expect normalised GTOs, such that the diagonals of the overlap, that is to say the \textit{norm} of each GTO should be 1, $S_{\mu\mu}=1$.
+On the other hand, when reading a \texttt{MOLDEN} file, the orbitals should always be normalised and likewise \gamess\ and \hippo\ expect normalised GTOs, such that the diagonals of the overlap, that is to say the \textit{norm} of each GTO should be 1, $S_{\mu\mu}=1$.
 
 Writing our normalised GTOs of the form
 $\chi_\mu(\vec{r}) = N_\mu {\chi}^\mathrm{unnorm}_\mu(\vec{r})$
@@ -328,9 +332,9 @@ As a sanity check, the two overlaps are related by
 \end{equation}
 Note that the normalisation constants have different indices since each Gaussian will have its own normalisation constant rather than a common one.
 
-When preparing the file for \textsc{GAMESS} or an actual \texttt{MOLDEN} file, it is \textit{vital that we scale our transformed (but unnormalised!) coefficients by $\sqrt{S_{\mu\mu}^\mathrm{unnorm}}$} per Eq.\eqref{eq:scale_coeffs}.
+When preparing the file for \gamess\ or an actual \texttt{MOLDEN} file, it is \textit{vital that we scale our transformed (but unnormalised!) coefficients by $\sqrt{S_{\mu\mu}^\mathrm{unnorm}}$} per Eq.\eqref{eq:scale_coeffs}.
 
-Note that some programs adopt a normalisation convention for their Cartesian basis sets where the $s$ and $p$ shells are normalised but higher $l$ shells are not, notably PySCF.
+Note that some programs adopt a normalisation convention for their Cartesian basis sets where the $s$ and $p$ shells are normalised but higher $l$ shells are not, notably \pyscf\.
 Therefore, the coefficients will be identical for both CGTOs and SGTOs.
 and the transformation matrix is just the identity matrix (but not for higher shells).
 
@@ -342,12 +346,12 @@ Throughout this section, we use real-spherical harmonics as defined in the
 When writing transformations matrices for a change of basis, there is also an implicit ordering of the order of basis functions. We will adopt the convention of the MOLDEN file which uses
 \begin{itemize}
     \item mirrored ordering for spherical harmonics, i.e. $m=0$ first followed, by alternating order of $m$, i.e. $m=+1,-1,+2,-2,\ldots$ and so on.
-    \item Cartesian ordering is based on symmetry and can be found  \href{https://www.theochem.ru.nl/molden/molden_format.html}{\textcolor{blue}{documentation}} for the MOLDEN file format. For $l\geq 5$, the file format makes no specifciation and we will adopt the order used in PySCF instead.
+    \item Cartesian ordering is based on symmetry and can be found  \href{https://www.theochem.ru.nl/molden/molden_format.html}{\textcolor{blue}{documentation}} for the MOLDEN file format. For $l\geq 5$, the file format makes no specifciation and we will adopt the order used in \pyscf\ instead.
 \end{itemize}
 For clarity, we will provide these for a given $l$ for Cartesian and spherical functions in row vectors $\ccar^l$ and $\csph^l$ respectively.
 Spherical basis functions will be given in the format $l_\mathrm{label}$ assuming there is one, e.g. $p_x$ and/or in spherical harmonics $Y_{lm}$ for orbital angular momentum $l$ and magnetic quantum number $m$, while Cartesian functions will use the form $x^{l_x}y^{l_y}z^{l_z}$ where if any $l_i=0$, that respective component will be omitted as it is equal to unity.
 \begin{center}
-    \textbf{The order used in a MOLDEN file, which we will also adopt, (naturally) differs from the output of \textsc{GAMESS}. }
+    \textbf{The order used in a MOLDEN file, which we will also adopt, (naturally) differs from the output of \gamess\. }
 \end{center}
 
 In large matrices for $l\geq 2$, zero entries will be denoted by dot ($\cdot$).
@@ -356,7 +360,7 @@ In large matrices for $l\geq 2$, zero entries will be denoted by dot ($\cdot$).
 
 \subsection{Transformation Matrices}
 \begin{center}
-    \textcolor{red}{\textbf{The convention adopted for these transformations uses un-normalised GTOs (GAMESS requires normalised!)}}
+    \textcolor{red}{\textbf{The convention adopted for these transformations uses un-normalised GTOs (\gamess\ requires normalised!)}}
 \end{center}
 \subsubsection{$l=0$}
 For the $s$ shell ($l=0$), there is only one spherical harmonic
@@ -364,7 +368,7 @@ $$Y_{00} = s = \frac{1}{\sqrt{4\pi}},$$
 and the transformation is trivial as the $s$ states are the  same in both SGTOs and CGTOs.
 
 \subsubsection{$l=1$}
-For the $p$ shell $(l=1)$, $\nsph=\ncar=3$. Unlike the higher shells, the $p$ orbital \textit{appears}\footnote{Based on \textsc{GAMESS} output.} to adopt the order where $Y_{1,1}=p_x$ appears first rather than the `expected' $Y_{1,0}=p_z$ followed by $Y_{1,1}=p_x$ and then $Y_{1,-1}=p_y$.
+For the $p$ shell $(l=1)$, $\nsph=\ncar=3$. Unlike the higher shells, the $p$ orbital \textit{appears}\footnote{Based on \gamess\ output.} to adopt the order where $Y_{1,1}=p_x$ appears first rather than the `expected' $Y_{1,0}=p_z$ followed by $Y_{1,1}=p_x$ and then $Y_{1,-1}=p_y$.
 \begin{equation}
     \csph^{l=1} =
     \mat{
@@ -616,7 +620,7 @@ For the $h$ shell $(l=5)$, we have $n_\mathrm{sph}=11$, $n_\mathrm{cart}=21$.
     c_\mathrm{sph}^{l=5} =
     \mat{Y_{5,0}, Y_{5,1}, Y_{5,-1}, Y_{5,2}, Y_{5,-2}, Y_{5,3}, Y_{5,-3}, Y_{5,4}, Y_{5,-4}}
 \end{equation}
-Note that beyond $l=4$, the Molden does not make any specification for the order of Cartesian functions so we will use PySCF order\footnote{Reason is this is alphabetical, which made things easy to copy to code from Sympy!} (note the line break below is for space-saving reasons\footnote{Mathematicians, don't attack me.}, it is still a row vector!).
+Note that beyond $l=4$, the Molden file format does not make any specification for the order of Cartesian functions so we will use \pyscf\ order\footnote{Reason is this is alphabetical, which made things easy to copy to code from \sympy\!} (note the line break below is for space-saving reasons\footnote{Mathematicians, don't attack me.}, it is still a row vector!).
 \begin{equation}
     c_\mathrm{cart}^{l=5}=
     \mat{
@@ -672,5 +676,54 @@ The relevant spherical harmonics are
         \frac{5x^{4}y - 10x^{2}y^{3} + y^{5}}{r^5}
     \end{aligned}
 \end{equation}
+
+\appendix
+\section{Real Spherical Harmonics}\label{appendix:real_sph_harm}
+\subsection{Convention: Condon-Shortley Phase}
+The spherical harmonics arise as solutions to Laplace's equation in spherical coordinates.
+In quantum mechanics, we define the spherical harmonics with the so-called Condon-Shortley phase $(-1)^m$,
+\begin{equation}
+    Y_l^m(\theta,\phi) = (-1)^m \sqrt{\frac{(2l+1)}{4\pi}\frac{(l-1)!}{(l+m)!}}P_l^m(\cos\theta)e^{im\phi},
+\end{equation}
+where $P_l^m$ are the associated Laguerre polynomials (excluding the phase to avoid double-counting).
+Note this definition of the spherical harmonics is not what is coded up in many computer algebra systems, including \sympy\ and \textsc{Mathematica}, where the phase is instead included in the Laguerre polynomial. This phase however, is important in how one then defines the real spherical harmonics.
+With the Condon-Shortley phase as used in quantum mechanics, the real spherical harmonics are
+\begin{equation}
+    Y_{lm}(\theta,\phi) =
+    \begin{cases}
+        \sqrt{2} (-1)^m \operatorname{Re}[Y_l^m(\theta,\phi)] &\text{if } m>0,\\
+        Y_l^0(\theta,\phi) &\text{if } m=0,\\
+        \sqrt{2} (-1)^m \operatorname{Im}[Y_l^{|m|}(\theta,\phi)] &\text{if } m<0.
+    \end{cases}
+\end{equation}
+
+\subsection{Transformation to Cartesian Representation}
+Note the definition of spherical polar coordinates
+\begin{align}
+x &= r\sin\theta\cos\phi,\\
+y &= r\sin\theta\sin\phi,\\
+z &= r\cos\theta.
+\end{align}
+Using \(r^2=x^2+y^2+z^2\), we can re-write:
+\begin{align}
+\cos\theta &= \frac{z}{r},\\
+  \sin\theta &= \sqrt{1-\cos^2\theta} = \frac{\sqrt{x^2+y^2}}{r}, \label{eq:sin_theta}
+  \\
+e^{i\phi} &= \frac{x+iy}{\sqrt{x^2+y^2}},
+\end{align}
+where to obtain the final identity, we have used
+\begin{align}
+x &= r\sin\theta\operatorname{Re}[e^{i\phi}],\\
+y &= r\sin\theta\operatorname{Im}[e^{i\phi}],
+\end{align}
+along with the expression for \(\sin\theta\) in Eq.~\eqref{eq:sin_theta}.
+
+These expressions are sufficient to obtain the Cartesian representation of the real spherical harmonics. Note that instead of using unwieldy trigonometric identities for terms like
+\(\cos(m\phi)\) and \(\sin(m\phi)\) that arise more generally for \(m>0\) and \(m<0\) respectively, we note that
+\begin{align}
+  \cos(m\phi) &= \operatorname{Re}[e^{im\phi}] = \operatorname{Re}\left[\left(\frac{x}{x^2+y^2}\right)^m\right],
+                \\
+  \sin(m\phi) &= \operatorname{Im}[e^{im\phi}] = \operatorname{Im}\left[\left(\frac{y}{x^2+y^2}\right)^m\right].
+\end{align}
 
 \end{document}

@@ -33,7 +33,7 @@ module basis
   implicit none
 
   ! Supported angular momentum channels
-  character(4), parameter :: l_labels='spdf'
+  character(6), parameter :: l_labels='spdfgh'
   integer,      parameter :: maxshell=len(l_labels)
 
   ! Basis set subshell labels - also define ordering
@@ -44,31 +44,86 @@ module basis
   character(len=5),parameter, private :: blank5='     '
 
   character(len=len(blk3)), parameter :: molden_sph_labels(nmaxsph,maxshell) = reshape([&
-       's  ', blk3, blk3, blk3, blk3, blk3, blk3,&
-       'p+1', 'p-1', 'p+0', blk3, blk3, blk3, blk3,&
-       'd+0', 'd+1', 'd-1', 'd+2', 'd-2', blk3, blk3,&
-       'f+0', 'f+1', 'f-1', 'f+2', 'f-2', 'f+3', 'f-3'&
+       's  ', blk3, blk3, blk3, blk3, blk3, blk3, blk3, blk3, blk3, blk3,&
+       'p+1', 'p-1', 'p+0', blk3, blk3, blk3, blk3, blk3, blk3, blk3, blk3,&
+       'd+0', 'd+1', 'd-1', 'd+2', 'd-2', blk3, blk3, blk3, blk3, blk3, blk3,&
+       'f+0', 'f+1', 'f-1', 'f+2', 'f-2', 'f+3', 'f-3', blk3, blk3, blk3, blk3,&
+       'g+0', 'g+1', 'g-1', 'g+2', 'g-2', 'g+3', 'g-3', 'g+4', 'g-4', blk3, blk3,&
+       'h+0', 'h+1', 'h-1', 'h+2', 'h-2', 'h+3', 'h-3', 'h+4', 'h-4', 'h+5', 'h-5'&
+       ], shape=[nmaxsph,maxshell])
+
+  character(len=len(blk3)), parameter :: pyscf_sph_labels(nmaxsph,maxshell) = reshape([&
+       's  ', blk3, blk3, blk3, blk3, blk3, blk3, blk3, blk3, blk3, blk3,&
+       'p+1', 'p-1', 'p+0', blk3, blk3, blk3, blk3, blk3, blk3, blk3, blk3,&
+       'd-2', 'd-1', 'd+0', 'd+1', 'd+2', blk3, blk3, blk3, blk3, blk3, blk3,&
+       'f-3', 'f-2', 'f-1', 'f+0', 'f+1', 'f+2', 'f+3', blk3, blk3, blk3, blk3,&
+       'g-4', 'g-3', 'g-2', 'g-1', 'g+0', 'g+1', 'g+2', 'g+3', 'g+4', blk3, blk3,&
+       'h-5', 'h-4', 'h-3', 'h-2', 'h-1', 'h+0', 'h+1', 'h+2', 'h+3', 'h+4', 'h+5'&
        ], shape=[nmaxsph,maxshell])
 
   character(len=len(blank5)), parameter :: molden_cart_labels(nmaxcar,maxshell) = reshape([&
        'S    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+       blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,blank5,&
+       !
        'X    ', 'Y    ', 'Z    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+       blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+       !
        'XX   ', 'YY   ', 'ZZ   ', 'XY   ', 'XZ   ', 'YZ   ', blank5, blank5, blank5, blank5,&
-       'XXX  ', 'YYY  ', 'ZZZ  ', 'XYY  ', 'XXY  ', 'XXZ  ', 'XZZ  ', 'YZZ  ', 'YYZ  ', 'XYZ  '&
+       blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+       !
+       'XXX  ', 'YYY  ', 'ZZZ  ', 'XYY  ', 'XXY  ', 'XXZ  ', 'XZZ  ', 'YZZ  ', 'YYZ  ', 'XYZ  ',&
+       blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+       !
+       'XXXX ', 'YYYY ', 'ZZZZ ', 'XXXY ', 'XXXZ ', 'XYYY ', 'YYYZ ', 'XZZZ ', 'YZZZ ', 'XXYY ',&
+       'XXZZ ', 'YYZZ ', 'XXYZ ', 'XYYZ ', 'XYZZ ', blank5, blank5, blank5, blank5, blank5, blank5,&
+       !
+       'XXXXX', 'XXXXY', 'XXXXZ', 'XXXYY', 'XXXYZ', 'XXXZZ', 'XXYYY', 'XXYYZ', 'XXYZZ', 'XXZZZ',&
+       'XYYYY', 'XYYYZ', 'XYYZZ', 'XYZZZ', 'XZZZZ', 'YYYYY', 'YYYYZ', 'YYYZZ', 'YYZZZ', 'YZZZZ',&
+       'ZZZZZ'&
+       !
        ], shape=[nmaxcar,maxshell])
 
   character(len=len(blank5)), parameter :: gamess_cart_labels(nmaxcar,maxshell) = reshape([&
        'S    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+       blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,blank5,&
+       !
        'X    ', 'Y    ', 'Z    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+       blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,blank5,&
+       !
        'XX   ', 'YY   ', 'ZZ   ', 'XY   ', 'XZ   ', 'YZ   ', blank5, blank5, blank5, blank5,&
-       'XXX  ', 'YYY  ', 'ZZZ  ', 'XXY  ', 'XXZ  ', 'XYY  ', 'YYZ  ', 'XZZ  ', 'YZZ  ', 'XYZ  '&
+       blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,blank5,&
+       !
+       'XXX  ', 'YYY  ', 'ZZZ  ', 'XXY  ', 'XXZ  ', 'XYY  ', 'YYZ  ', 'XZZ  ', 'YZZ  ', 'XYZ  ',&
+       blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,blank5,&
+       !
+       'XXXX ', 'YYYY ', 'ZZZZ ', 'XXXY ', 'XXXZ ', 'XYYY ', 'YYYZ ', 'XZZZ ', 'YZZZ ', 'XXYY ',&
+       'XXZZ ', 'YYZZ ', 'XXYZ ', 'XYYZ ', 'XYZZ ', blank5, blank5, blank5, blank5, blank5,blank5,&
+       !
+       'XXXXX', 'YYYYY', 'ZZZZZ', 'XXXXY', 'XXXXZ', 'XYYYY', 'YYYYZ', 'XZZZZ', 'YZZZZ', 'XXXYY',&
+       'XXXZZ', 'XXYYY', 'YYYZZ', 'XXZZZ', 'YYZZZ', 'XXXYZ', 'XYYYZ', 'XYZZZ', 'XXYYZ', 'XXYZZ',&
+       'XYYZZ'&
        ], shape=[nmaxcar,maxshell])
 
   character(len=len(blank5)), parameter :: pyscf_cart_labels(nmaxcar,maxshell) = reshape([&
        'S    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+       blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,blank5,&
+       !
        'X    ', 'Y    ', 'Z    ', blank5, blank5, blank5, blank5, blank5, blank5, blank5,&
+       blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,blank5,&
+       !
        'XX   ', 'XY   ', 'XZ   ', 'YY   ', 'YZ   ', 'ZZ   ', blank5, blank5, blank5, blank5,&
-       'XXX  ', 'XXY  ', 'XXZ  ', 'XYY  ', 'XYZ  ', 'XZZ  ', 'YYY  ', 'YYZ  ', 'YZZ  ','ZZZ  '&
+       blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,blank5,&
+       !
+       'XXX  ', 'XXY  ', 'XXZ  ', 'XYY  ', 'XYZ  ', 'XZZ  ', 'YYY  ', 'YYZ  ', 'YZZ  ', 'ZZZ  ',&
+       blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5, blank5,blank5,&
+       !
+       'XXXX ', 'XXXY ', 'XXXZ ', 'XXYY ', 'XXYZ ', 'XXZZ ', 'XYYY ', 'XYYZ ', 'XYZZ ', 'XZZZ ',&
+       'YYYY ', 'YYYZ ', 'YYZZ ', 'YZZZ ', 'ZZZZ ', blank5, blank5, blank5, blank5, blank5,blank5,&
+       !
+       'XXXXX', 'XXXXY', 'XXXXZ', 'XXXYY', 'XXXYZ', 'XXXZZ', 'XXYYY', 'XXYYZ', 'XXYZZ', 'XXZZZ',&
+       'XYYYY', 'XYYYZ', 'XYYZZ', 'XYZZZ', 'XZZZZ', 'YYYYY', 'YYYYZ', 'YYYZZ', 'YYZZZ', 'YZZZZ',&
+       'ZZZZZ'&
+       !
        ], shape=[nmaxcar,maxshell])
 
 contains
@@ -259,9 +314,73 @@ contains
        T(7,2) = -delta; T(7,5) = 3.0_dp*delta;
 
        T = T*prefactor
+
+    case(4) ! g shell
+       T(1,1)=9.0_dp/(16.0_dp*sqrt(pi)); T(1,2)=9.0_dp/(16.0_dp*sqrt(pi)); T(1,3)=3.0_dp/(2.0_dp*sqrt(pi))
+       T(1,10)=9.0_dp/(8.0_dp*sqrt(pi)); T(1,11)=-9.0_dp/(2.0_dp*sqrt(pi)); T(1,12)=-9.0_dp/(2.0_dp*sqrt(pi))
+
+       T(2,5)=-9.0_dp*sqrt(10.0_dp)/(8.0_dp*sqrt(pi))
+       T(2,8)=3.0_dp*sqrt(10.0_dp)/(2.0_dp*sqrt(pi)); T(2,14)=-9.0_dp*sqrt(10.0_dp)/(8.0_dp*sqrt(pi))
+
+       T(3,7)=-9.0_dp*sqrt(10.0_dp)/(8.0_dp*sqrt(pi)); T(3,9)=3.0_dp*sqrt(10.0_dp)/(2.0_dp*sqrt(pi))
+       T(3,13)=-9.0_dp*sqrt(10.0_dp)/(8.0_dp*sqrt(pi))
+
+       T(4,1)=-3.0_dp*sqrt(5.0_dp)/(8.0_dp*sqrt(pi)); T(4,2)=3.0_dp*sqrt(5.0_dp)/(8.0_dp*sqrt(pi))
+       T(4,11)=9.0_dp*sqrt(5.0_dp)/(4.0_dp*sqrt(pi)); T(4,12)=-9.0_dp*sqrt(5.0_dp)/(4.0_dp*sqrt(pi))
+
+
+       T(5,4)=-3.0_dp*sqrt(5.0_dp)/(4.0_dp*sqrt(pi)); T(5,6)=-3.0_dp*sqrt(5.0_dp)/(4.0_dp*sqrt(pi))
+       T(5,15)=9.0_dp*sqrt(5.0_dp)/(2.0_dp*sqrt(pi))
+
+       T(6,5)=3.0_dp*sqrt(70.0_dp)/(8.0_dp*sqrt(pi)); T(6,14)=-9.0_dp*sqrt(70.0_dp)/(8.0_dp*sqrt(pi))
+
+       T(7,7)=-3.0_dp*sqrt(70.0_dp)/(8.0_dp*sqrt(pi)); T(7,13)=9.0_dp*sqrt(70.0_dp)/(8.0_dp*sqrt(pi))
+
+       T(8,1)=3.0_dp*sqrt(35.0_dp)/(16.0_dp*sqrt(pi)); T(8,2)=3.0_dp*sqrt(35.0_dp)/(16.0_dp*sqrt(pi))
+       T(8,10)=-9.0_dp*sqrt(35.0_dp)/(8.0_dp*sqrt(pi))
+
+       T(9,4)=3.0_dp*sqrt(35.0_dp)/(4.0_dp*sqrt(pi)); T(9,6)=-3.0_dp*sqrt(35.0_dp)/(4.0_dp*sqrt(pi))
+
+    case(5) ! h shell
+       T(1,3)=15.0_dp*sqrt(11.0_dp)/(16.0_dp*sqrt(pi)); T(1,8)=15.0_dp*sqrt(11.0_dp)/(8.0_dp*sqrt(pi))
+       T(1,10)=-5.0_dp*sqrt(11.0_dp)/(2.0_dp*sqrt(pi)); T(1,17)=15.0_dp*sqrt(11.0_dp)/(16.0_dp*sqrt(pi))
+       T(1,19)=-5.0_dp*sqrt(11.0_dp)/(2.0_dp*sqrt(pi)); T(1,21)=1.0_dp*sqrt(11.0_dp)/(2.0_dp*sqrt(pi))
+
+       T(2,1)=1.0_dp*sqrt(165.0_dp)/(16.0_dp*sqrt(pi)); T(2,4)=1.0_dp*sqrt(165.0_dp)/(8.0_dp*sqrt(pi))
+       T(2,6)=-3.0_dp*sqrt(165.0_dp)/(4.0_dp*sqrt(pi)); T(2,11)=1.0_dp*sqrt(165.0_dp)/(16.0_dp*sqrt(pi))
+       T(2,13)=-3.0_dp*sqrt(165.0_dp)/(4.0_dp*sqrt(pi)); T(2,15)=1.0_dp*sqrt(165.0_dp)/(2.0_dp*sqrt(pi))
+
+       T(3,2)=1.0_dp*sqrt(165.0_dp)/(16.0_dp*sqrt(pi)); T(3,7)=1.0_dp*sqrt(165.0_dp)/(8.0_dp*sqrt(pi))
+       T(3,9)=-3.0_dp*sqrt(165.0_dp)/(4.0_dp*sqrt(pi)); T(3,16)=1.0_dp*sqrt(165.0_dp)/(16.0_dp*sqrt(pi))
+       T(3,18)=-3.0_dp*sqrt(165.0_dp)/(4.0_dp*sqrt(pi)); T(3,20)=1.0_dp*sqrt(165.0_dp)/(2.0_dp*sqrt(pi))
+
+       T(4,3)=-1.0_dp*sqrt(1155.0_dp)/(8.0_dp*sqrt(pi)); T(4,10)=1.0_dp*sqrt(1155.0_dp)/(4.0_dp*sqrt(pi))
+       T(4,17)=1.0_dp*sqrt(1155.0_dp)/(8.0_dp*sqrt(pi)); T(4,19)=-1.0_dp*sqrt(1155.0_dp)/(4.0_dp*sqrt(pi))
+
+       T(5,5)=-1.0_dp*sqrt(1155.0_dp)/(4.0_dp*sqrt(pi)); T(5,12)=-1.0_dp*sqrt(1155.0_dp)/(4.0_dp*sqrt(pi))
+       T(5,14)=1.0_dp*sqrt(1155.0_dp)/(2.0_dp*sqrt(pi))
+
+       T(6,1)=-1.0_dp*sqrt(770.0_dp)/(32.0_dp*sqrt(pi)); T(6,4)=1.0_dp*sqrt(770.0_dp)/(16.0_dp*sqrt(pi))
+       T(6,6)=1.0_dp*sqrt(770.0_dp)/(4.0_dp*sqrt(pi)); T(6,11)=3.0_dp*sqrt(770.0_dp)/(32.0_dp*sqrt(pi))
+       T(6,13)=-3.0_dp*sqrt(770.0_dp)/(4.0_dp*sqrt(pi))
+
+       T(7,2)=-3.0_dp*sqrt(770.0_dp)/(32.0_dp*sqrt(pi)); T(7,7)=-1.0_dp*sqrt(770.0_dp)/(16.0_dp*sqrt(pi))
+       T(7,9)=3.0_dp*sqrt(770.0_dp)/(4.0_dp*sqrt(pi)); T(7,16)=1.0_dp*sqrt(770.0_dp)/(32.0_dp*sqrt(pi))
+       T(7,18)=-1.0_dp*sqrt(770.0_dp)/(4.0_dp*sqrt(pi))
+
+       T(8,3)=3.0_dp*sqrt(385.0_dp)/(16.0_dp*sqrt(pi)); T(8,8)=-9.0_dp*sqrt(385.0_dp)/(8.0_dp*sqrt(pi))
+       T(8,17)=3.0_dp*sqrt(385.0_dp)/(16.0_dp*sqrt(pi))
+
+       T(9,5)=3.0_dp*sqrt(385.0_dp)/(4.0_dp*sqrt(pi)); T(9,12)=-3.0_dp*sqrt(385.0_dp)/(4.0_dp*sqrt(pi))
+
+       T(10,1)=3.0_dp*sqrt(154.0_dp)/(32.0_dp*sqrt(pi)); T(10,4)=-15.0_dp*sqrt(154.0_dp)/(16.0_dp*sqrt(pi))
+       T(10,11)=15.0_dp*sqrt(154.0_dp)/(32.0_dp*sqrt(pi))
+
+       T(11,2)=15.0_dp*sqrt(154.0_dp)/(32.0_dp*sqrt(pi)); T(11,7)=-15.0_dp*sqrt(154.0_dp)/(16.0_dp*sqrt(pi))
+       T(11,16)=3.0_dp*sqrt(154.0_dp)/(32.0_dp*sqrt(pi))
+
     case default
        call abort('Error in cart2sph: Unsupported angular momentum.')
     end select
   end subroutine cart2sph
-
 end module basis

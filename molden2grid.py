@@ -75,7 +75,7 @@ def read_molden(moldenfile: str, verbose: bool = True) -> \
     mol, engs, mo_coeffs, occs, *_ = molden.load(moldenfile)
 
     if verbose is True:
-        print(f'Read molecular orbitals from: {moldenfile}')
+        print(f'Read MOLDEN molecular orbitals from: {moldenfile}')
         print('Number of atoms:' + ' '*14 + f'{mol.natm:5n}')
         print('')
 
@@ -182,12 +182,41 @@ def _extract_header(header: list[str], blockname: str, endblock: str = '') -> li
     return contents
 
 
-def _read_hippo_header(hippofile: str) -> Tuple[int, int, int,
-                                                npt.NDArray[np.int64],
-                                                mole.Mole
-                                                ]:
-    """
-    Parse the header of a hippo input file.
+def read_hippo_header(hippofile: str, is_cart: bool = True) -> Tuple[mole.Mole,
+                                                                     int, int, int,
+                                                                     npt.NDArray[np.int64]
+                                                                     ]:
+    """Parse the header of a hippo input file.
+
+    This file format is also used in pre-processing runs to generate the overlap.
+
+    Parameters
+    ----------
+    hippofile : str
+        file to read
+    is_cart : bool
+        is Cartesian basis?
+
+    Returns
+    -------
+    mol: mole.Mole
+        molen data
+    natoms: int
+        number of atoms
+    nmo: int
+        number of molecular orbitals
+    nao: int
+        number of atomic orbitals
+    npt.NDArray[np.int64]
+        number of shells for each atom and angular momentum channel.
+
+    Raises
+    ------
+    AssertionError
+        Number of shells does not match expected number of atomic orbitals.
+    IOError
+        Missing header section.
+
     """
 
     header = []
@@ -232,7 +261,7 @@ def _read_hippo_header(hippofile: str) -> Tuple[int, int, int,
     # Parse NGTO section to get number of shells for each atom.
     section = _extract_header(header, 'NGTOS')
 
-    anglabels = ['s', 'p', 'd', 'f', 'g']
+    anglabels = ['s', 'p', 'd', 'f', 'g', 'h']
     maxshell = 0
     for line in section:
         maxshell = max(maxshell, anglabels.index(line.split()[2]))
@@ -283,13 +312,13 @@ def _read_hippo_header(hippofile: str) -> Tuple[int, int, int,
                 n += 1
         end += 1
 
-    # Check that the number of (Cartesian) basis functions is correct.
-    ncart = [get_nsubsh(l) for l in range(maxshell)]
-    ncart = np.array(ncart, dtype=np.int32)
-
+    # Check that the number of basis functions is correct.
+    is_sph = not is_cart  # Changed from False 03/11/2025 Pre-processing
+    nsubsh = [get_nsubsh(l, is_sph) for l in range(maxshell)]
+    nsubsh = np.array(nsubsh, dtype=np.int32)
     ncount = 0
     for iatom in range(natoms):
-        ncount += np.sum(nshells[iatom] * ncart)
+        ncount += np.sum(nshells[iatom] * nsubsh)
 
     if ncount != nao:
         raise AssertionError(
@@ -314,7 +343,7 @@ def _read_hippo_header(hippofile: str) -> Tuple[int, int, int,
     mol.atom = atom_str
     mol.basis = basis_dict
     mol.unit = 'B'
-    mol.cart = True  # Very important: Using Cartesian Gaussians!
+    mol.cart = is_cart  # Pre-processing 03/11/2025 - changed from True to is_cart
 
     mol.build()
 
@@ -322,19 +351,21 @@ def _read_hippo_header(hippofile: str) -> Tuple[int, int, int,
     assert mol.natm == natoms
     assert mol.nao_nr() == nao
 
-    return natoms, nmo, nao, nshells, mol
+    return mol, natoms, nmo, nao, nshells
 
 
-def read_hippo(hippofile: str) -> Tuple[mole.Mole,
-                                        npt.NDArray[np.float64],
-                                        npt.NDArray[np.float64],
-                                        npt.NDArray[np.float64]]:
+def read_hippo(hippofile: str, is_cart: bool = True) -> Tuple[mole.Mole,
+                                                              npt.NDArray[np.float64],
+                                                              npt.NDArray[np.float64],
+                                                              npt.NDArray[np.float64]]:
     """Read data from hippo input file.
 
     Parameters
     ----------
     hippofile : str
         file to read.
+    is_cart : bool
+        is Cartesian basis?
 
     Returns
     -------
@@ -345,10 +376,16 @@ def read_hippo(hippofile: str) -> Tuple[mole.Mole,
     occs: npt.NDArray
         occupancies of molecular orbitals
     """
-    natoms, nmo, nao, nshells, mol = _read_hippo_header(hippofile)
+    if is_cart is True:
+        print(f'Read Cartesian molecular orbitals from: {hippofile}')
+    else:
+        print(f'Read spherical molecular orbitals from: {hippofile}')
+
+    mol, natoms, nmo, nao, nshells = read_hippo_header(hippofile,
+                                                       is_cart=is_cart)
 
     # Read the molecular orbitals
-    in_header = False
+    past_header = False
     occs = np.empty(nmo)
     engs = np.empty(nmo)
     mo_coeffs = np.empty((nao, nmo))
@@ -360,9 +397,9 @@ def read_hippo(hippofile: str) -> Tuple[mole.Mole,
 
             # Skip past the header
             if line.startswith('MOs with PySCF ordering of basis functions'):
-                in_header = True
+                past_header = True
                 continue
-            if in_header is False:
+            if past_header is False:
                 continue
 
             # Past header
@@ -382,6 +419,8 @@ def read_hippo(hippofile: str) -> Tuple[mole.Mole,
                 x = float(x)
                 mo_coeffs[iao, imo] = x
 
+    if past_header is False:
+        raise IOError(f'Could not find start of MO header in {hippofile}')
     return mol, engs, mo_coeffs, occs
 
 
@@ -430,6 +469,11 @@ if __name__ == '__main__':
         help='MOLDEN containing molecular orbitals in spherical GTOs',
         nargs='?'
     )
+    parser.add_argument(
+        '--pp',
+        action='store_true',
+        help='Using pre-processed file instead of Molden format'
+    )
 
     args = parser.parse_args()
 
@@ -438,8 +482,13 @@ if __name__ == '__main__':
         parser.print_help()
         sys.exit(0)
 
-    cart_file = sph_file+'.cart'
-    hippo_file = sph_file+'.pyscf'
+    # Strip pp extension so other files remain correct
+    seed = sph_file
+    if args.pp is True:
+        seed = sph_file.split('.pp')[0]
+
+    cart_file = seed+'.cart'
+    hippo_file = seed+'.pyscf'
     for filename, label in zip((cart_file, hippo_file),
                                ('spherical Molden', 'Cartesian Molden', 'hippo output')):
         try:
@@ -450,8 +499,14 @@ if __name__ == '__main__':
                 f'Could not open {label} file: {filename}'
             ) from exc
 
-    sph_mol, sph_engs, sph_coeffs, sph_occs = read_molden(sph_file,
-                                                          verbose=VERBOSE)
+    if args.pp is True:
+        # Using pre-processing format for orbitals.  03/11/2025 Pre-processing mode
+        # It effectively is hippo format but with sphericals GTOs.
+        sph_mol, sph_engs, sph_coeffs, sph_occs = read_hippo(sph_file,
+                                                             is_cart=False)
+    else:
+        sph_mol, sph_engs, sph_coeffs, sph_occs = read_molden(sph_file,
+                                                              verbose=VERBOSE)
     print('')
 
     # 30/10/2025: Not needed anymore since we obtain this from the hippo file.

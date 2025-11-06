@@ -11,6 +11,8 @@ import numpy.typing as npt
 from pyscf.tools import molden
 from pyscf.gto import Mole
 
+from molden2grid import read_hippo_header
+
 # Basis set order
 gamess_cart_order = {
     0: np.array(['S']),
@@ -216,13 +218,26 @@ parser.add_argument(
     help='Write full normalised overlap matrix in GAMESS style format.'
 )
 
+parser.add_argument(
+    '--pp',
+    action='store_true',
+    help='Using pre-processed file instead of Molden format'
+)
+
 args = parser.parse_args()
 molden_file = args.molden_file
 write_overlp_file = args.write_full
 
 # Read molden to get basis sets and atomic positions
-mol, *_ = molden.load(molden_file)
+if args.pp is True:  # Pre-processing 03/11/2025
+    # Using custom pre-processing format to deal with l>=5.
+    mol, *_ = read_hippo_header(molden_file, is_cart=False)
 
+    # Strip pp from out-seed.
+    out_seed = molden_file.split('.pp')[0]
+else:
+    mol, *_ = molden.load(molden_file)
+    out_seed = molden_file
 if mol.cart is False:
     # Have spherical Molden so create new Mole with Cartesian
     atom_str = mol._atom
@@ -238,9 +253,9 @@ if mol.cart is False:
 ao_lbls = mol.ao_labels(fmt=False)
 overlp = mol.intor('int1e_ovlp')
 norm = overlp.diagonal()
-print('Number of basis functions: ', overlp.shape[0])
-write_overlp_diag(molden_file+'.norm', norm, ao_lbls)
-print('Overlap diagonal written to: ', molden_file+'.norm')
+print('Number of Cartesian basis functions: ', overlp.shape[0])
+write_overlp_diag(f'{out_seed}.norm', norm, ao_lbls)
+print('Overlap diagonal written to: ', f'{out_seed}.norm')
 
 if write_overlp_file is True:
     # In PYSCF, un-normalised Cartesians are used.
@@ -255,7 +270,8 @@ if write_overlp_file is True:
     # Get sorting for GAMESS and then write overlap.
     mol_nsh = get_nshells(mol)
     sort_indx = sort_ao2gamess(mol_nsh, overlp.shape[0])
-    ovlp_file = f'{molden_file}.ovlp'
+
+    ovlp_file = f'{out_seed}.ovlp'
     write_overlap_gamess(ovlp_file, overlp_norm, ao_lbls, sort_indx,
                          full_overlap=False)
     print(f'Normalised overlap written to {ovlp_file}')

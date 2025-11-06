@@ -3,6 +3,10 @@
 **.smod
 molsph2cart
 test/MOLDEN_test
+test/LiH_test/*.cart
+test/LiH_test/*.pyscf
+test/LiH_test/*.gamess
+test/LiH_test/*.hippo
 
 # Ignore test executables but not source files
 test/test_*
@@ -11,3 +15,6 @@ test/test_*
 doc/sph2cart_gto.*
 !doc/sph2cart_gto.tex
 !doc/sph2cart_gto.pdf
+
+gen_mat/.ipynb_checkpoints/
+
