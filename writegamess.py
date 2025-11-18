@@ -1,5 +1,8 @@
+#!/usr/bin/env python
 """
 Read MOLDEN geometry using PySCF and then write a GAMESS output file.
+
+Author: Visagan Ravindran
 """
 import argparse
 import re
