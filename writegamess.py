@@ -39,10 +39,16 @@ def init_gamess(mol: gto.Mole, seedname: str, basis_dict: dict):
     calc = GAMESSUS(
         label=seedname,
         contrl={
-            'scftyp': 'rhf', 'mult': 1, 'nprint': 4,
-            'ispher': -1, 'inttyp': 'best',
-            'runtyp': 'energy', 'units': 'ang'
+            'scftyp': 'rhf', 'runtyp': 'energy',
+            'mult': 1, 'nzvar': 0,
+            'units': 'angs', 'nprint': 4,
+            'inttyp': 'best',
         },
+        system={
+            'mwords': 800,
+        },
+        statpt={'opttol': 1.0E-6},
+        guess={'guess': 'huckel', 'prtmo': True, 'mix': True},
         basis=basis_dict
     )
 
