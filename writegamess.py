@@ -12,11 +12,14 @@ from ase.calculators.gamess_us import GAMESSUS
 from ase import Atoms
 from pyscf import gto
 from pyscf.tools import molden
-from pyscf.data.nist import BOHR
+# from pyscf.data.nist import BOHR
 
 from hippo_utils import read_hippo_header, write_mol_info
 
 L_LABELS = ('s', 'p', 'd', 'f', 'g', 'h')
+
+# Bohr radius - same as GAMESS for consistency
+BOHR = 0.5291772492  # Angstroms
 
 
 def pyscf2gamess_basis(basis: dict) -> str:
